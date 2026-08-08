@@ -33,9 +33,14 @@ export const CENTS_PER_UNIT = 100;
 export const HOURS_PER_WORKDAY = 8;
 export const DEFAULT_ENTRY_MINUTES = HOURS_PER_WORKDAY * MINUTES_PER_HOUR;
 
-/** The weekly goal shown by the week KPIs: five full working days. */
+/** Working days in a Monday-to-Friday week. */
 export const WORKDAYS_PER_WEEK = 5;
-export const WEEKLY_GOAL_MINUTES = WORKDAYS_PER_WEEK * DEFAULT_ENTRY_MINUTES;
+
+/**
+ * Whether Saturday and Sunday count as working days while the Settings row
+ * says nothing. Off by default: the week runs Monday to Friday.
+ */
+export const DEFAULT_WORKS_WEEKENDS = false;
 
 /** An entry cannot span more time than the day itself. */
 export const MAX_ENTRY_MINUTES = HOURS_PER_DAY * MINUTES_PER_HOUR;

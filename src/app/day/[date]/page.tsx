@@ -23,13 +23,20 @@ import { summariseDays } from "@/lib/day-summaries";
 import {
   DEFAULT_ENTRY_MINUTES,
   RECENT_TICKETS_LIMIT,
-  WEEKLY_GOAL_MINUTES,
-  WORKDAYS_PER_WEEK,
 } from "@/lib/constants";
 import { formatHours } from "@/lib/duration";
 import { formatEpicLabel } from "@/lib/epic-label";
 import { prisma } from "@/lib/prisma";
 import { buildWeekSummary } from "@/lib/week-summary";
+import {
+  countWorkingDaysPerWeek,
+  isWorkingDay,
+  NEXT_DAY,
+  PREVIOUS_DAY,
+  shiftWorkingDay,
+  weeklyGoalMinutes,
+  type DayDirection,
+} from "@/lib/work-week";
 import {
   findPreviousDayWithEntries,
   getDayTotalMinutes,
@@ -37,9 +44,9 @@ import {
   listEntriesForRange,
   listRecentTicketIds,
 } from "@/server/entries";
+import { getSettings } from "@/server/settings";
 import { listTickets } from "@/server/tickets";
 
-const DAY_IN_MS = 24 * 60 * 60 * 1000;
 const PERCENT_SCALE = 100;
 
 export async function generateMetadata({
@@ -54,8 +61,28 @@ export async function generateMetadata({
   }
 }
 
-function shiftDay(date: Date, days: number): string {
-  return formatCalendarDate(new Date(date.getTime() + days * DAY_IN_MS));
+function linkToAdjacentDay(
+  date: Date,
+  direction: DayDirection,
+  worksWeekends: boolean,
+): string {
+  return `/day/${formatCalendarDate(shiftWorkingDay(date, direction, worksWeekends))}`;
+}
+
+/**
+ * How a day of the week reads at a glance. Falling short of a full day is only
+ * a warning on a working day; hours logged on a day off are deliberate extra,
+ * so they stay neutral, matching how the month calendar paints them.
+ */
+function weekdayBadgeTone(
+  totalMinutes: number,
+  isWorking: boolean,
+): "neutral" | "warning" | "success" {
+  if (totalMinutes === DEFAULT_ENTRY_MINUTES) {
+    return "success";
+  }
+
+  return isWorking ? "warning" : "neutral";
 }
 
 function toTicketOptions(
@@ -93,6 +120,7 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
     monthEntries,
     recentTicketIds,
     previousDay,
+    settings,
   ] = await Promise.all([
     listEntriesForDay(prisma, date),
     getDayTotalMinutes(prisma, date),
@@ -101,7 +129,10 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
     listEntriesForRange(prisma, month.start, month.end),
     listRecentTicketIds(prisma, RECENT_TICKETS_LIMIT),
     findPreviousDayWithEntries(prisma, date),
+    getSettings(prisma),
   ]);
+
+  const { worksWeekends } = settings;
 
   const ticketOptions = toTicketOptions(tickets);
   const isFullDay = totalMinutes === DEFAULT_ENTRY_MINUTES;
@@ -119,20 +150,27 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
       invoiceStatus: entry.invoice?.status ?? null,
     })),
   );
+  const weekGoalMinutes = weeklyGoalMinutes(worksWeekends);
   const weekGoalPercent = Math.round(
-    (weekSummary.totalMinutes / WEEKLY_GOAL_MINUTES) * PERCENT_SCALE,
+    (weekSummary.totalMinutes / weekGoalMinutes) * PERCENT_SCALE,
   );
-  const weekDayGroups = week.days.map((day) => {
-    const dayKey = formatCalendarDate(day);
 
-    return {
-      dayKey,
-      label: formatFriendlyWeekday(day),
-      entries: weekEntries.filter(
-        (entry) => formatCalendarDate(entry.date) === dayKey,
-      ),
-    };
-  });
+  // Days off are dropped from the week list, but never one that already holds
+  // work: hiding it would leave the week's total contradicting the rows below.
+  const weekDayGroups = week.days
+    .map((day) => {
+      const dayKey = formatCalendarDate(day);
+
+      return {
+        dayKey,
+        label: formatFriendlyWeekday(day),
+        isWorking: isWorkingDay(day, worksWeekends),
+        entries: weekEntries.filter(
+          (entry) => formatCalendarDate(entry.date) === dayKey,
+        ),
+      };
+    })
+    .filter((group) => group.isWorking || group.entries.length > 0);
 
   const monthSummaries = summariseDays(
     monthEntries.map((entry) => ({
@@ -160,10 +198,16 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
         }
         actions={
           <div className="flex gap-3 text-sm">
-            <Link href={`/day/${shiftDay(date, -1)}`} className="hover:underline">
+            <Link
+              href={linkToAdjacentDay(date, PREVIOUS_DAY, worksWeekends)}
+              className="hover:underline"
+            >
               ← Día anterior
             </Link>
-            <Link href={`/day/${shiftDay(date, 1)}`} className="hover:underline">
+            <Link
+              href={linkToAdjacentDay(date, NEXT_DAY, worksWeekends)}
+              className="hover:underline"
+            >
               Día siguiente →
             </Link>
           </div>
@@ -174,13 +218,13 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
         <StatTile
           label="Horas de la semana"
           value={`${formatHours(weekSummary.totalMinutes)} h`}
-          support={`de ${formatHours(WEEKLY_GOAL_MINUTES)} h · ${weekGoalPercent}%`}
-          progress={weekSummary.totalMinutes / WEEKLY_GOAL_MINUTES}
+          support={`de ${formatHours(weekGoalMinutes)} h · ${weekGoalPercent}%`}
+          progress={weekSummary.totalMinutes / weekGoalMinutes}
         />
         <StatTile
           label="Días completos"
           value={String(weekSummary.fullDayCount)}
-          support={`de ${WORKDAYS_PER_WEEK} laborables`}
+          support={`de ${countWorkingDaysPerWeek(worksWeekends)} laborables`}
         />
         <StatTile
           label="Sin facturar"
@@ -304,20 +348,15 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
                       href={`/day/${group.dayKey}`}
                       className={`text-sm hover:underline ${
                         isCurrentDay ? "font-semibold" : ""
-                      }`}
+                      } ${group.isWorking ? "" : "opacity-60"}`}
+                      title={group.isWorking ? undefined : "No laborable"}
                     >
                       {group.label}
                     </Link>
                     {dayTotalMinutes === 0 ? (
                       <span className="text-xs opacity-40">—</span>
                     ) : (
-                      <Badge
-                        tone={
-                          dayTotalMinutes === DEFAULT_ENTRY_MINUTES
-                            ? "success"
-                            : "warning"
-                        }
-                      >
+                      <Badge tone={weekdayBadgeTone(dayTotalMinutes, group.isWorking)}>
                         {formatHours(dayTotalMinutes)} h
                       </Badge>
                     )}
@@ -342,6 +381,7 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
             selectedDate={date}
             summaries={monthSummaries}
             todayKey={formatCalendarDate(todayCalendarDate())}
+            worksWeekends={worksWeekends}
           />
         </div>
       </div>

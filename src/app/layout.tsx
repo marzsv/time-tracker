@@ -27,6 +27,7 @@ const NAV_LINKS = [
   { href: "/import", label: "Importar" },
   { href: "/invoices", label: "Invoices" },
   { href: "/issuer", label: "Emisor" },
+  { href: "/settings", label: "Configuración" },
 ];
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

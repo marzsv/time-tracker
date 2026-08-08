@@ -83,6 +83,32 @@ export function Select(props: ComponentProps<"select">) {
   );
 }
 
+/**
+ * A switch for one setting. The label sits beside the box rather than above it,
+ * as `Field` lays one out, because a boolean reads as a sentence.
+ */
+export function Checkbox({
+  label,
+  hint,
+  ...props
+}: ComponentProps<"input"> & { label: string; hint?: string }) {
+  return (
+    <label className="flex items-start gap-3 text-sm">
+      <input
+        {...props}
+        type="checkbox"
+        className={`mt-0.5 h-4 w-4 shrink-0 accent-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/40 dark:focus-visible:ring-white/50 ${props.className ?? ""}`}
+      />
+      <span>
+        <span className="font-medium">{label}</span>
+        {hint ? (
+          <span className="mt-0.5 block text-xs opacity-60">{hint}</span>
+        ) : null}
+      </span>
+    </label>
+  );
+}
+
 export function Button({
   variant = "primary",
   ...props

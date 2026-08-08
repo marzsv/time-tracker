@@ -161,3 +161,14 @@ model InvoiceSequence {
   nextValue Int      @default(1)
   updatedAt DateTime @updatedAt
 }
+
+/// Application preferences that change how the interface behaves. A single row
+/// is expected; its absence means the defaults in src/lib/constants.ts apply.
+model Settings {
+  id            String   @id @default("singleton")
+  /// When false, Saturday and Sunday are not working days: day navigation skips
+  /// them, the week summary hides them and the calendar greys them out.
+  worksWeekends Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}

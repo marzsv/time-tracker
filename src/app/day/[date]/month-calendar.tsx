@@ -6,21 +6,26 @@ import {
   formatFriendlyMonth,
   shiftMonth,
 } from "@/lib/calendar";
-import {
-  DEFAULT_ENTRY_MINUTES,
-  SATURDAY_INDEX,
-  SUNDAY_INDEX,
-} from "@/lib/constants";
+import { DEFAULT_ENTRY_MINUTES } from "@/lib/constants";
 import type { DaySummary } from "@/lib/day-summaries";
 import { formatHours } from "@/lib/duration";
+import { isWorkingDay } from "@/lib/work-week";
 
 /** Column headers, Monday first: the Spanish single-letter weekday initials. */
 const WEEKDAY_INITIALS = ["L", "M", "X", "J", "V", "S", "D"] as const;
 
-type DayState = "empty" | "logged" | "complete" | "partial" | "billed";
+type DayState =
+  | "empty"
+  | "nonWorking"
+  | "logged"
+  | "complete"
+  | "partial"
+  | "billed";
 
 const DAY_STATE_CLASSES: Record<DayState, string> = {
   empty: "opacity-50 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10",
+  nonWorking:
+    "bg-black/8 text-black/40 hover:opacity-80 dark:bg-white/8 dark:text-white/40",
   logged: "bg-black/8 hover:opacity-80 dark:bg-white/15",
   complete:
     "bg-emerald-500/20 text-emerald-800 hover:opacity-80 dark:text-emerald-300",
@@ -29,19 +34,18 @@ const DAY_STATE_CLASSES: Record<DayState, string> = {
   billed: "bg-sky-500/20 text-sky-800 hover:opacity-80 dark:text-sky-300",
 };
 
-function isWeekend(date: Date): boolean {
-  const weekday = date.getUTCDay();
-
-  return weekday === SATURDAY_INDEX || weekday === SUNDAY_INDEX;
-}
-
 /**
- * The "does not add up" warning only makes sense Monday to Friday: weekend
- * work is deliberate extra, so any weekend total shows as a neutral tint.
+ * An empty day off is greyed out rather than left blank, so the month reads at
+ * a glance as "these are the days I owe hours for". The "does not add up"
+ * warning only makes sense on a working day: work logged on a day off is
+ * deliberate extra, so any total there shows as a neutral tint.
  */
-function stateOf(summary: DaySummary | undefined, weekend: boolean): DayState {
+function stateOf(
+  summary: DaySummary | undefined,
+  working: boolean,
+): DayState {
   if (!summary) {
-    return "empty";
+    return working ? "empty" : "nonWorking";
   }
 
   if (summary.isFullyBilled) {
@@ -52,7 +56,7 @@ function stateOf(summary: DaySummary | undefined, weekend: boolean): DayState {
     return "complete";
   }
 
-  return weekend ? "logged" : "partial";
+  return working ? "partial" : "logged";
 }
 
 function LegendSwatch({
@@ -79,10 +83,12 @@ export function MonthCalendar({
   selectedDate,
   summaries,
   todayKey,
+  worksWeekends,
 }: {
   selectedDate: Date;
   summaries: Map<string, DaySummary>;
   todayKey: string;
+  worksWeekends: boolean;
 }) {
   const grid = buildMonthGrid(
     selectedDate.getUTCFullYear(),
@@ -126,7 +132,8 @@ export function MonthCalendar({
 
           const dayKey = formatCalendarDate(day);
           const summary = summaries.get(dayKey);
-          const state = stateOf(summary, isWeekend(day));
+          const working = isWorkingDay(day, worksWeekends);
+          const state = stateOf(summary, working);
           const isSelected = dayKey === selectedKey;
           const isToday = dayKey === todayKey;
 
@@ -137,7 +144,9 @@ export function MonthCalendar({
               title={
                 summary
                   ? `${formatHours(summary.totalMinutes)} h`
-                  : "Sin horas"
+                  : working
+                    ? "Sin horas"
+                    : "No laborable"
               }
               className={`flex h-8 items-center justify-center rounded-md tabular-nums transition ${
                 DAY_STATE_CLASSES[state]
@@ -155,6 +164,12 @@ export function MonthCalendar({
         <LegendSwatch colorClass="bg-emerald-500/40" label="8 h" />
         <LegendSwatch colorClass="bg-amber-500/40" label="No suma 8 h" />
         <LegendSwatch colorClass="bg-sky-500/40" label="Facturado" />
+        {worksWeekends ? null : (
+          <LegendSwatch
+            colorClass="bg-black/15 dark:bg-white/20"
+            label="No laborable"
+          />
+        )}
       </div>
     </Card>
   );

@@ -120,6 +120,13 @@ Documento que se le presenta al cliente.
 | `totalAmount` | `totalHours` × `hourlyRate` |
 | `status` | `draft` o `issued` |
 
+### Settings (configuración)
+Preferencias de uso de la aplicación. Es única en el sistema; mientras no se guarde nada, rigen los valores por defecto.
+
+| Campo | Descripción |
+|---|---|
+| `worksWeekends` | Si se trabaja sábado y domingo. Por defecto **no** |
+
 ---
 
 ## Reglas de negocio
@@ -141,6 +148,8 @@ Gana el primer candidato que nombre un proyecto conocido. El campo `Brand` va pr
 9. **La IA nunca sobrescribe sin revisión.** El texto mejorado se le presenta al usuario junto al original; el usuario decide si lo acepta.
 10. **El periodo de facturación es un mes calendario.** Una invoice cubre del primer al último día de un mes. El usuario elige mes y año; el rango de fechas y la etiqueta legible (ej. "Mar 2025") se derivan de esa selección.
 11. **Un mes se factura una sola vez por cliente.** No pueden coexistir dos invoices emitidas para el mismo cliente y el mismo mes.
+12. **La semana laboral es configurable y por defecto va de lunes a viernes.** Con los fines de semana desactivados: "Día siguiente" salta del viernes al lunes (y "Día anterior", del lunes al viernes); el resumen semanal omite sábado y domingo; el calendario los pinta en gris; y la meta semanal es de 5 días completos. Al activarlos, la semana pasa a tener 7 días laborables y una meta de 7 días completos.
+13. **El ajuste no oculta trabajo ya registrado.** Un sábado o domingo con horas sigue apareciendo en el resumen semanal, marcado como no laborable, y sus horas cuentan en los totales de la semana y en la facturación. La configuración decide qué se espera, no qué es válido: registrar horas en un día no laborable es legítimo y no se advierte como día incompleto.
 
 ---
 
