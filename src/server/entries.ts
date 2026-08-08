@@ -196,6 +196,23 @@ export async function copyEntriesFromPreviousDay(db: Db, date: Date) {
  * Entries within an inclusive calendar-date range, ordered chronologically.
  * Backs the week view, which needs every entry of the week in one query.
  */
+/**
+ * Minutes logged across a date range, both ends included. An aggregate rather
+ * than a sum over `listEntriesForRange`, for callers that only need the total.
+ */
+export async function getRangeTotalMinutes(
+  db: Db,
+  start: Date,
+  end: Date,
+): Promise<number> {
+  const result = await db.entry.aggregate({
+    where: { date: { gte: toCalendarDate(start), lte: toCalendarDate(end) } },
+    _sum: { minutes: true },
+  });
+
+  return result._sum.minutes ?? 0;
+}
+
 export async function listEntriesForRange(db: Db, start: Date, end: Date) {
   return db.entry.findMany({
     where: {

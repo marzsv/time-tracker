@@ -42,6 +42,9 @@ export const WORKDAYS_PER_WEEK = 5;
  */
 export const DEFAULT_WORKS_WEEKENDS = false;
 
+/** How far the forecast looks ahead: a year, counting the month in progress. */
+export const FORECAST_MONTHS = MONTHS_PER_YEAR;
+
 /** An entry cannot span more time than the day itself. */
 export const MAX_ENTRY_MINUTES = HOURS_PER_DAY * MINUTES_PER_HOUR;
 export const MIN_ENTRY_MINUTES = 1;

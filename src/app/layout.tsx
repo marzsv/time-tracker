@@ -26,6 +26,7 @@ const NAV_LINKS = [
   { href: "/tickets", label: "Tickets" },
   { href: "/import", label: "Importar" },
   { href: "/invoices", label: "Invoices" },
+  { href: "/forecast", label: "Pronóstico" },
   { href: "/issuer", label: "Emisor" },
   { href: "/settings", label: "Configuración" },
 ];

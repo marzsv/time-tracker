@@ -24,6 +24,9 @@ Al cierre de cada periodo se genera una **invoice** que agrega las horas del per
 ### Mejora de descripciones
 > Como consultor cuya lengua materna es el español, quiero reescribir las descripciones de mi trabajo en inglés formal, para que el entregable al cliente tenga un tono profesional consistente.
 
+### Pronóstico de ingresos
+> Como consultor, quiero ver cuántas horas se esperan de cada mes y cuánto representan a mi tarifa, para saber con qué ingreso puedo contar sin sacar la cuenta a mano cada vez.
+
 ---
 
 ## Modelo conceptual
@@ -150,6 +153,8 @@ Gana el primer candidato que nombre un proyecto conocido. El campo `Brand` va pr
 11. **Un mes se factura una sola vez por cliente.** No pueden coexistir dos invoices emitidas para el mismo cliente y el mismo mes.
 12. **La semana laboral es configurable y por defecto va de lunes a viernes.** Con los fines de semana desactivados: "Día siguiente" salta del viernes al lunes (y "Día anterior", del lunes al viernes); el resumen semanal omite sábado y domingo; el calendario los pinta en gris; y la meta semanal es de 5 días completos. Al activarlos, la semana pasa a tener 7 días laborables y una meta de 7 días completos.
 13. **El ajuste no oculta trabajo ya registrado.** Un sábado o domingo con horas sigue apareciendo en el resumen semanal, marcado como no laborable, y sus horas cuentan en los totales de la semana y en la facturación. La configuración decide qué se espera, no qué es válido: registrar horas en un día no laborable es legítimo y no se advierte como día incompleto.
+14. **El pronóstico se calcula del calendario, no de lo registrado.** Un mes prevé un día completo (8 h) por cada día laborable suyo, valorado a la tarifa vigente del cliente. La semana laboral configurada es lo único que se descuenta: **feriados y vacaciones no están modelados**, así que la cifra es un techo, no una promesa. Lo ya registrado no altera el pronóstico; solo se compara contra él para mostrar el avance del mes en curso.
+15. **El horizonte del pronóstico es de 12 meses, empezando por el mes en curso.** El mes en curso además se muestra como dato rápido en la vista del día. Cambiar la tarifa del cliente o la semana laboral recalcula el pronóstico completo, porque no se guarda: se deriva cada vez.
 
 ---
 

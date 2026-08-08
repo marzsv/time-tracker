@@ -26,6 +26,8 @@ import {
 } from "@/lib/constants";
 import { formatHours } from "@/lib/duration";
 import { formatEpicLabel } from "@/lib/epic-label";
+import { buildMonthForecast } from "@/lib/forecast";
+import { formatCents } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { buildWeekSummary } from "@/lib/week-summary";
 import {
@@ -44,6 +46,7 @@ import {
   listEntriesForRange,
   listRecentTicketIds,
 } from "@/server/entries";
+import { findDefaultClient } from "@/server/invoices";
 import { getSettings } from "@/server/settings";
 import { listTickets } from "@/server/tickets";
 
@@ -121,6 +124,7 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
     recentTicketIds,
     previousDay,
     settings,
+    client,
   ] = await Promise.all([
     listEntriesForDay(prisma, date),
     getDayTotalMinutes(prisma, date),
@@ -130,6 +134,7 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
     listRecentTicketIds(prisma, RECENT_TICKETS_LIMIT),
     findPreviousDayWithEntries(prisma, date),
     getSettings(prisma),
+    findDefaultClient(prisma),
   ]);
 
   const { worksWeekends } = settings;
@@ -171,6 +176,21 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
       };
     })
     .filter((group) => group.isWorking || group.entries.length > 0);
+
+  // What the month is on course to be worth. Only meaningful with a rate to
+  // price it at, so it is dropped on a database that has not been seeded.
+  const monthForecast = client
+    ? buildMonthForecast(
+        month.year,
+        month.month,
+        worksWeekends,
+        client.hourlyRateCents,
+      )
+    : null;
+  const monthLoggedMinutes = monthEntries.reduce(
+    (total, entry) => total + entry.minutes,
+    0,
+  );
 
   const monthSummaries = summariseDays(
     monthEntries.map((entry) => ({
@@ -214,7 +234,7 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
         }
       />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile
           label="Horas de la semana"
           value={`${formatHours(weekSummary.totalMinutes)} h`}
@@ -232,6 +252,15 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
           support="sin invoice emitido · ir a invoices"
           href="/invoices"
         />
+        {monthForecast && client ? (
+          <StatTile
+            label={`Previsto · ${monthForecast.label}`}
+            value={formatCents(monthForecast.expectedCents, client.currency)}
+            support={`${formatHours(monthLoggedMinutes)} de ${formatHours(monthForecast.expectedMinutes)} h previstas`}
+            progress={monthLoggedMinutes / monthForecast.expectedMinutes}
+            href="/forecast"
+          />
+        ) : null}
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-3">

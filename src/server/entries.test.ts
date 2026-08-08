@@ -8,6 +8,7 @@ import {
   deleteEntry,
   findPreviousDayWithEntries,
   getDayTotalMinutes,
+  getRangeTotalMinutes,
   listEntriesForDay,
   listEntriesForRange,
   listRecentTicketIds,
@@ -557,5 +558,49 @@ describe("listEntriesForRange", () => {
       "First day",
       "Last day",
     ]);
+  });
+});
+
+describe("getRangeTotalMinutes", () => {
+  test("adds up only the entries inside the range", async () => {
+    // Arrange
+    const monthStart = parseCalendarDate("2025-03-01");
+    const monthEnd = parseCalendarDate("2025-03-31");
+    await createEntry(prisma, {
+      ticketId: fixtures.ticketId,
+      date: monthStart,
+      minutes: HALF_DAY_MINUTES,
+      shortDescription: "First day",
+    });
+    await createEntry(prisma, {
+      ticketId: fixtures.ticketId,
+      date: monthEnd,
+      minutes: HALF_DAY_MINUTES,
+      shortDescription: "Last day",
+    });
+    await createEntry(prisma, {
+      ticketId: fixtures.ticketId,
+      date: parseCalendarDate("2025-04-01"),
+      minutes: HALF_DAY_MINUTES,
+      shortDescription: "Next month",
+    });
+
+    // Act
+    const total = await getRangeTotalMinutes(prisma, monthStart, monthEnd);
+
+    // Assert
+    expect(total).toBe(HALF_DAY_MINUTES * 2);
+  });
+
+  test("returns zero when the range holds no entries", async () => {
+    // Act
+    const total = await getRangeTotalMinutes(
+      prisma,
+      parseCalendarDate("2025-03-01"),
+      parseCalendarDate("2025-03-31"),
+    );
+
+    // Assert
+    expect(total).toBe(0);
   });
 });

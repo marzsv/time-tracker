@@ -23,9 +23,17 @@ export type InvoiceDraftInput = z.input<typeof invoiceDraftInputSchema>;
 /**
  * v1 bills a single client, so the interface never asks which one. This is the
  * one place that assumption lives.
+ *
+ * Null while the database has not been seeded; callers that cannot carry on
+ * without a client use `getDefaultClient` instead.
  */
+export async function findDefaultClient(db: Db) {
+  return db.client.findFirst({ orderBy: { createdAt: "asc" } });
+}
+
+/** The client every invoice belongs to. Throws when there is none. */
 export async function getDefaultClient(db: Db) {
-  const client = await db.client.findFirst({ orderBy: { createdAt: "asc" } });
+  const client = await findDefaultClient(db);
 
   if (!client) {
     throw new DomainError(
