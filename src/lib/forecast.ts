@@ -1,6 +1,7 @@
 import {
   buildMonthPeriod,
   formatFriendlyMonth,
+  formatShortMonth,
   monthPeriodOf,
   type MonthPeriod,
 } from "@/lib/calendar";
@@ -21,6 +22,8 @@ export interface MonthForecast {
   year: number;
   month: number;
   label: string;
+  /** Abbreviated label for the chart axis, e.g. "ago". */
+  shortLabel: string;
   workingDays: number;
   expectedMinutes: number;
   expectedCents: number;
@@ -66,6 +69,7 @@ export function buildMonthForecast(
     year,
     month,
     label: formatFriendlyMonth(period.start),
+    shortLabel: formatShortMonth(period.start),
     workingDays,
     expectedMinutes,
     expectedCents: calculateAmountCents(expectedMinutes, hourlyRateCents),
@@ -101,6 +105,41 @@ export function buildForecastSeries(
       hourlyRateCents,
     );
   });
+}
+
+/**
+ * The months that pay less than a typical one in the run. Which months those
+ * are is not obvious from the calendar — it comes down to how many working days
+ * each happens to hold — so the point of the run is to name them in advance.
+ */
+export interface ForecastHighlights {
+  averageCents: number;
+  /** Months below the average, in the order they occur. */
+  leanMonths: MonthForecast[];
+  /** The lowest-paying month of the run, or null when the run is empty. */
+  leanestMonth: MonthForecast | null;
+}
+
+export function highlightLeanMonths(
+  forecasts: MonthForecast[],
+): ForecastHighlights {
+  if (forecasts.length === 0) {
+    return { averageCents: 0, leanMonths: [], leanestMonth: null };
+  }
+
+  const averageCents = Math.round(
+    sumForecasts(forecasts).expectedCents / forecasts.length,
+  );
+
+  return {
+    averageCents,
+    leanMonths: forecasts.filter(
+      (forecast) => forecast.expectedCents < averageCents,
+    ),
+    leanestMonth: forecasts.reduce((leanest, forecast) =>
+      forecast.expectedCents < leanest.expectedCents ? forecast : leanest,
+    ),
+  };
 }
 
 export function sumForecasts(forecasts: MonthForecast[]): ForecastTotals {

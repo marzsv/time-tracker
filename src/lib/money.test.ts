@@ -3,6 +3,7 @@ import {
   calculateAmountCents,
   centsToUnits,
   formatCents,
+  formatCentsCompact,
   unitsToCents,
 } from "@/lib/money";
 
@@ -57,6 +58,30 @@ describe("formatCents", () => {
 
     // Assert
     expect(formatted).toBe("$5,040.00");
+  });
+});
+
+describe("formatCentsCompact", () => {
+  test("drops the minor unit but keeps the thousands separator", () => {
+    // Arrange
+    const cents = EXPECTED_MARCH_2025_CENTS;
+
+    // Act
+    const formatted = formatCentsCompact(cents, "USD");
+
+    // Assert
+    expect(formatted).toBe("$5,040");
+  });
+
+  test("rounds to the nearest unit rather than truncating", () => {
+    // Arrange: $5,040.60
+    const cents = EXPECTED_MARCH_2025_CENTS + 60;
+
+    // Act
+    const formatted = formatCentsCompact(cents, "USD");
+
+    // Assert
+    expect(formatted).toBe("$5,041");
   });
 });
 

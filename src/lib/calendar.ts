@@ -176,6 +176,20 @@ export function formatFriendlyMonth(date: Date): string {
   return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
+/**
+ * Abbreviated month, e.g. "ago". Built for chart axes, where the full label
+ * would not fit. Some ICU versions abbreviate with a trailing period; it is
+ * dropped so the axis reads evenly whatever the runtime ships.
+ */
+export function formatShortMonth(date: Date): string {
+  return new Intl.DateTimeFormat(UI_DATE_LOCALE, {
+    month: "short",
+    timeZone: "UTC",
+  })
+    .format(date)
+    .replace(/\.$/, "");
+}
+
 /** A Monday-to-Sunday week, with each calendar day materialised for rendering. */
 export interface WeekPeriod {
   start: Date;

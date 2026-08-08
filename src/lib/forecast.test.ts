@@ -5,6 +5,7 @@ import {
   buildForecastSeries,
   buildMonthForecast,
   countWorkingDays,
+  highlightLeanMonths,
   sumForecasts,
 } from "@/lib/forecast";
 
@@ -71,6 +72,7 @@ describe("buildMonthForecast", () => {
     // 21 days * 8 h * $30.00 = $5,040.00
     expect(forecast.expectedCents).toBe(504000);
     expect(forecast.label).toBe("Agosto de 2026");
+    expect(forecast.shortLabel).toBe("ago");
   });
 
   test("grows with the working week", () => {
@@ -155,7 +157,7 @@ describe("sumForecasts", () => {
     );
   });
 
-  test("returns zeros for an empty run", () => {
+  test("adds up an empty run to zeros", () => {
     // Arrange
     const series = buildForecastSeries(
       parseCalendarDate("2026-08-07"),
@@ -173,5 +175,93 @@ describe("sumForecasts", () => {
       expectedMinutes: 0,
       expectedCents: 0,
     });
+  });
+});
+
+describe("highlightLeanMonths", () => {
+  const series = buildForecastSeries(
+    parseCalendarDate("2026-08-07"),
+    MONTHS_PER_YEAR,
+    WEEKDAYS_ONLY,
+    HOURLY_RATE_CENTS,
+  );
+
+  test("averages the run", () => {
+    // Act
+    const highlights = highlightLeanMonths(series);
+
+    // Assert: 260 working days over 12 months at $30.00/h.
+    expect(highlights.averageCents).toBe(520000);
+  });
+
+  test("picks out every month that pays below the average", () => {
+    // Act
+    const highlights = highlightLeanMonths(series);
+
+    // Assert
+    expect(
+      highlights.leanMonths.every(
+        (month) => month.expectedCents < highlights.averageCents,
+      ),
+    ).toBe(true);
+    expect(highlights.leanMonths.map((month) => month.shortLabel)).toEqual([
+      "ago",
+      "nov",
+      "ene",
+      "feb",
+      "may",
+    ]);
+  });
+
+  test("keeps the lean months in the order they occur", () => {
+    // Act
+    const highlights = highlightLeanMonths(series);
+
+    // Assert
+    const positions = highlights.leanMonths.map((lean) =>
+      series.findIndex(
+        (month) => month.year === lean.year && month.month === lean.month,
+      ),
+    );
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  });
+
+  test("names the lowest-paying month of the run", () => {
+    // Act
+    const highlights = highlightLeanMonths(series);
+
+    // Assert: February 2027 holds 20 working days, fewer than any other.
+    expect(highlights.leanestMonth).toMatchObject({ year: 2027, month: 2 });
+    expect(highlights.leanestMonth?.expectedCents).toBe(
+      Math.min(...series.map((month) => month.expectedCents)),
+    );
+  });
+
+  test("has nothing to highlight in an empty run", () => {
+    // Act
+    const highlights = highlightLeanMonths([]);
+
+    // Assert
+    expect(highlights).toEqual({
+      averageCents: 0,
+      leanMonths: [],
+      leanestMonth: null,
+    });
+  });
+
+  test("finds no lean month when every month pays the same", () => {
+    // Arrange: February 2027 and February 2026 both hold 20 working days.
+    const equalMonths = [
+      buildMonthForecast(2027, 2, WEEKDAYS_ONLY, HOURLY_RATE_CENTS),
+      buildMonthForecast(2026, 2, WEEKDAYS_ONLY, HOURLY_RATE_CENTS),
+    ];
+
+    // Act
+    const highlights = highlightLeanMonths(equalMonths);
+
+    // Assert
+    expect(equalMonths[0].expectedCents).toBe(equalMonths[1].expectedCents);
+    expect(highlights.leanMonths).toEqual([]);
+    expect(highlights.leanestMonth).not.toBeNull();
   });
 });

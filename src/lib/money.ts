@@ -23,6 +23,18 @@ export function formatCents(cents: number, currency: string): string {
 }
 
 /**
+ * Formats an amount dropping the minor unit, e.g. 504000 -> "$5,040". For chart
+ * labels and other tight spots where the cents are noise rather than precision.
+ */
+export function formatCentsCompact(cents: number, currency: string): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 0,
+  }).format(centsToUnits(cents));
+}
+
+/**
  * Multiplies a duration by an hourly rate. Both operands are integers, so the
  * only rounding happens once, at the end.
  */

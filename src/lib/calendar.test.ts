@@ -7,6 +7,7 @@ import {
   formatFriendlyDate,
   formatFriendlyMonth,
   formatFriendlyWeekday,
+  formatShortMonth,
   formatWeekRangeLabel,
   monthPeriodOf,
   parseCalendarDate,
@@ -14,7 +15,7 @@ import {
   toCalendarDate,
   weekPeriodOf,
 } from "@/lib/calendar";
-import { DAYS_PER_WEEK } from "@/lib/constants";
+import { DAYS_PER_WEEK, MONTHS_PER_YEAR } from "@/lib/constants";
 
 describe("parseCalendarDate", () => {
   test("parses an ISO date as UTC midnight", () => {
@@ -328,5 +329,32 @@ describe("formatFriendlyMonth", () => {
 
     // Assert
     expect(formatted).toBe("Agosto de 2026");
+  });
+});
+
+describe("formatShortMonth", () => {
+  test("abbreviates the month in Spanish", () => {
+    // Arrange
+    const date = parseCalendarDate("2026-08-07");
+
+    // Act
+    const formatted = formatShortMonth(date);
+
+    // Assert
+    expect(formatted).toBe("ago");
+  });
+
+  test("never ends in a period, whatever the runtime abbreviates to", () => {
+    // Arrange
+    const everyMonth = Array.from({ length: MONTHS_PER_YEAR }, (_, index) =>
+      parseCalendarDate(`2026-${String(index + 1).padStart(2, "0")}-01`),
+    );
+
+    // Act
+    const formatted = everyMonth.map(formatShortMonth);
+
+    // Assert
+    expect(formatted.some((label) => label.endsWith("."))).toBe(false);
+    expect(formatted).toHaveLength(MONTHS_PER_YEAR);
   });
 });

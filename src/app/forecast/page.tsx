@@ -1,9 +1,11 @@
+import { ForecastCharts } from "@/app/forecast/forecast-charts";
 import { Badge, Card, EmptyState, PageHeading, StatTile } from "@/components/ui";
 import { monthPeriodOf, todayCalendarDate } from "@/lib/calendar";
 import { FORECAST_MONTHS } from "@/lib/constants";
 import { formatHours } from "@/lib/duration";
 import {
   buildForecastSeries,
+  highlightLeanMonths,
   type MonthForecast,
   sumForecasts,
 } from "@/lib/forecast";
@@ -81,9 +83,14 @@ export default async function ForecastPage() {
   );
   const currentMonth = months[0];
   const totals = sumForecasts(months);
+  const highlights = highlightLeanMonths(months);
   const loggedPercent = Math.round(
     (loggedMinutes / currentMonth.expectedMinutes) * PERCENT_SCALE,
   );
+  const leanestMonth = highlights.leanestMonth;
+  const leanestGapCents = leanestMonth
+    ? highlights.averageCents - leanestMonth.expectedCents
+    : 0;
 
   return (
     <>
@@ -109,6 +116,27 @@ export default async function ForecastPage() {
           value={formatCents(totals.expectedCents, client.currency)}
           support={`${formatHours(totals.expectedMinutes)} h · ${totals.workingDays} días laborables`}
         />
+      </div>
+
+      <div className="mb-6">
+        <Card title="Ingreso previsto mes a mes">
+          <ForecastCharts
+            months={months}
+            averageCents={highlights.averageCents}
+            currency={client.currency}
+          />
+
+          {leanestMonth && highlights.leanMonths.length > 0 ? (
+            <p className="mt-3 text-sm opacity-80">
+              {highlights.leanMonths.length} de los {FORECAST_MONTHS} meses
+              quedan bajo el promedio. El más flojo es {leanestMonth.label}:{" "}
+              {formatCents(leanestMonth.expectedCents, client.currency)}, es
+              decir {formatCents(leanestGapCents, client.currency)} menos que un
+              mes promedio, porque solo tiene {leanestMonth.workingDays} días
+              laborables.
+            </p>
+          ) : null}
+        </Card>
       </div>
 
       <Card title={`Los próximos ${FORECAST_MONTHS} meses`}>

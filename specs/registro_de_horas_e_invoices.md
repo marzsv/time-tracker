@@ -155,6 +155,13 @@ Gana el primer candidato que nombre un proyecto conocido. El campo `Brand` va pr
 13. **El ajuste no oculta trabajo ya registrado.** Un sábado o domingo con horas sigue apareciendo en el resumen semanal, marcado como no laborable, y sus horas cuentan en los totales de la semana y en la facturación. La configuración decide qué se espera, no qué es válido: registrar horas en un día no laborable es legítimo y no se advierte como día incompleto.
 14. **El pronóstico se calcula del calendario, no de lo registrado.** Un mes prevé un día completo (8 h) por cada día laborable suyo, valorado a la tarifa vigente del cliente. La semana laboral configurada es lo único que se descuenta: **feriados y vacaciones no están modelados**, así que la cifra es un techo, no una promesa. Lo ya registrado no altera el pronóstico; solo se compara contra él para mostrar el avance del mes en curso.
 15. **El horizonte del pronóstico es de 12 meses, empezando por el mes en curso.** El mes en curso además se muestra como dato rápido en la vista del día. Cambiar la tarifa del cliente o la semana laboral recalcula el pronóstico completo, porque no se guarda: se deriva cada vez.
+16. **Los meses flojos se señalan, no se dejan deducir.** Los montos mensuales caen en una franja estrecha (varían solo por cuántos días laborables trae cada mes), así que un gráfico de montos no basta para verlos. El pronóstico se presenta en tres vistas, cada una respondiendo una pregunta distinta:
+
+    1. **Cuánto paga cada mes** — columnas sobre una escala que arranca en cero. Dice la verdad incómoda: los meses se parecen bastante entre sí.
+    2. **Cuánto se aparta cada mes de uno promedio** — barras divergentes centradas en cero. Es donde el déficit se ve, porque la escala ya no está dominada por el monto absoluto.
+    3. **Cuánto se lleva acumulado** — área de tramos rectos, donde la pendiente de cada tramo es lo que paga ese mes.
+
+    Además se nombra por escrito cuál es el mes más flojo y por cuánto, para que la información no dependa solo del color.
 
 ---
 
