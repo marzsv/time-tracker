@@ -5,7 +5,7 @@ import {
   Text,
   View,
 } from "@react-pdf/renderer";
-import { formatInvoiceDate } from "@/lib/calendar";
+import { formatInvoiceDate, todayCalendarDate } from "@/lib/calendar";
 import { formatHours } from "@/lib/duration";
 import { formatCents } from "@/lib/money";
 import type { Client, Invoice, Issuer } from "@/generated/prisma/client";
@@ -23,6 +23,8 @@ const HAIRLINE = "#E2E8E4";
 const DRAFT_INK = "#92400E";
 const DRAFT_SOFT = "#FCEED3";
 const WHITE = "#FFFFFF";
+const VOID_INK = "#8A1C1C";
+const VOID_SOFT = "#FBE9E9";
 
 const styles = StyleSheet.create({
   page: {
@@ -80,6 +82,24 @@ const styles = StyleSheet.create({
     fontFamily: "Helvetica-Bold",
     letterSpacing: 1.5,
     color: DRAFT_INK,
+  },
+  voidBanner: {
+    marginTop: 18,
+    backgroundColor: VOID_SOFT,
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  voidBannerTitle: {
+    fontSize: 11,
+    fontFamily: "Helvetica-Bold",
+    letterSpacing: 1.5,
+    color: VOID_INK,
+  },
+  voidBannerText: {
+    marginTop: 4,
+    fontSize: 9,
+    color: VOID_INK,
   },
   metaBand: {
     flexDirection: "row",
@@ -145,6 +165,7 @@ const styles = StyleSheet.create({
   },
   totalBox: {
     backgroundColor: ACCENT,
+
     borderRadius: 8,
     paddingVertical: 12,
     paddingHorizontal: 20,
@@ -164,6 +185,7 @@ const styles = StyleSheet.create({
     fontFamily: "Helvetica-Bold",
     color: WHITE,
   },
+  totalBoxVoid: { backgroundColor: VOID_INK },
   footer: {
     position: "absolute",
     bottom: 32,
@@ -195,7 +217,8 @@ export function InvoiceDocument({
   const quantity = formatHours(invoice.totalMinutes);
   const rate = formatCents(invoice.hourlyRateCents, invoice.currency);
   const amount = formatCents(invoice.totalCents, invoice.currency);
-  const issuedAt = invoice.issuedAt ?? new Date();
+  const issuedAt = invoice.issuedAt ?? todayCalendarDate();
+  const isVoid = invoice.status === "void";
 
   const metaItems = [
     { label: "PERIOD", value: invoice.periodLabel },
@@ -236,6 +259,21 @@ export function InvoiceDocument({
             )}
           </View>
         </View>
+
+        {isVoid ? (
+          // Anyone opening this file has to see it is not payable: a voided
+          // invoice keeps its number, so it is indistinguishable from a live
+          // one at a glance.
+          <View style={styles.voidBanner}>
+            <Text style={styles.voidBannerTitle}>VOID — NOT PAYABLE</Text>
+            <Text style={styles.voidBannerText}>
+              {invoice.voidedAt
+                ? `Voided on ${formatInvoiceDate(invoice.voidedAt)}.`
+                : "Voided."}
+              {invoice.voidReason ? ` ${invoice.voidReason}` : ""}
+            </Text>
+          </View>
+        ) : null}
 
         <View style={styles.metaBand}>
           {metaItems.map((item) => (
@@ -283,8 +321,16 @@ export function InvoiceDocument({
         </View>
 
         <View style={styles.totalSection}>
-          <View style={styles.totalBox}>
-            <Text style={styles.totalLabel}>TOTAL DUE</Text>
+          {/* On a voided invoice the total is the loudest thing on the page,
+              so it must not keep claiming money is due. */}
+          <View
+            style={
+              isVoid ? [styles.totalBox, styles.totalBoxVoid] : styles.totalBox
+            }
+          >
+            <Text style={styles.totalLabel}>
+              {isVoid ? "TOTAL — VOID" : "TOTAL DUE"}
+            </Text>
             <Text style={styles.totalAmount}>{amount}</Text>
           </View>
         </View>

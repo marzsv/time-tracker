@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CreateInvoiceForm } from "@/app/invoices/invoice-forms";
 import { Badge, Card, EmptyState, PageHeading } from "@/components/ui";
+import { todayCalendarDate } from "@/lib/calendar";
 import { formatHours } from "@/lib/duration";
 import { formatCents } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
@@ -8,9 +9,25 @@ import { listInvoices } from "@/server/invoices";
 
 export const metadata = { title: "Invoices" };
 
+/** How each stored status reads and looks in the listing. */
+const INVOICE_STATUS_LABELS: Record<string, string> = {
+  draft: "Borrador",
+  issued: "Emitida",
+  void: "Anulada",
+};
+
+const INVOICE_STATUS_TONES: Record<
+  string,
+  "neutral" | "warning" | "success"
+> = {
+  draft: "warning",
+  issued: "success",
+  void: "neutral",
+};
+
 export default async function InvoicesPage() {
   const invoices = await listInvoices(prisma);
-  const now = new Date();
+  const today = todayCalendarDate();
 
   return (
     <>
@@ -22,8 +39,8 @@ export default async function InvoicesPage() {
       <div className="flex flex-col gap-6">
         <Card title="Nueva invoice">
           <CreateInvoiceForm
-            defaultYear={now.getUTCFullYear()}
-            defaultMonth={now.getUTCMonth() + 1}
+            defaultYear={today.getUTCFullYear()}
+            defaultMonth={today.getUTCMonth() + 1}
           />
         </Card>
 
@@ -51,10 +68,8 @@ export default async function InvoicesPage() {
                       <span className="text-sm font-medium">
                         {formatCents(invoice.totalCents, invoice.currency)}
                       </span>
-                      <Badge
-                        tone={invoice.status === "issued" ? "success" : "warning"}
-                      >
-                        {invoice.status === "issued" ? "Emitida" : "Borrador"}
+                      <Badge tone={INVOICE_STATUS_TONES[invoice.status]}>
+                        {INVOICE_STATUS_LABELS[invoice.status]}
                       </Badge>
                     </div>
                   </Link>

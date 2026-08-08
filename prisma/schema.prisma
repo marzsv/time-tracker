@@ -79,21 +79,24 @@ model Epic {
 /// A unit of work. Always belongs to an epic.
 /// `source` holds one of the TICKET_SOURCES values; SQLite does not support
 /// Prisma enums, so the allowed set is enforced in the application layer.
+/// `components` holds the Jira components joined by a line break, since SQLite
+/// has no array column; see src/lib/ticket-components.ts.
 model Ticket {
-  id        String   @id @default(cuid())
-  epicId    String
-  epic      Epic     @relation(fields: [epicId], references: [id], onDelete: Restrict)
-  title     String
-  jiraKey   String?  @unique
-  source    String
-  status    String?
-  issueType String?
-  priority  String?
-  assignee  String?
-  url       String?
-  entries   Entry[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String   @id @default(cuid())
+  epicId     String
+  epic       Epic     @relation(fields: [epicId], references: [id], onDelete: Restrict)
+  title      String
+  jiraKey    String?  @unique
+  source     String
+  status     String?
+  issueType  String?
+  priority   String?
+  assignee   String?
+  url        String?
+  components String?
+  entries    Entry[]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([epicId])
 }
@@ -138,11 +141,16 @@ model Invoice {
   totalMinutes    Int
   totalCents      Int
   status          String
+  /// Set when the invoice is voided; the correlative stays consumed for good.
+  voidedAt        DateTime?
+  voidReason      String?
   entries         Entry[]
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  @@unique([clientId, periodYear, periodMonth])
+  // A month may hold several invoices once voided ones exist, so "one live
+  // invoice per month" is enforced in the application layer instead.
+  @@index([clientId, periodYear, periodMonth])
   @@index([clientId])
 }
 

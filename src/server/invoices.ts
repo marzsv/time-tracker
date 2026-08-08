@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { buildMonthPeriod } from "@/lib/calendar";
-import { MONTHS_PER_YEAR, SINGLETON_ID } from "@/lib/constants";
+import {
+  MIN_INVOICE_SEQUENCE,
+  MONTHS_PER_YEAR,
+  SINGLETON_ID,
+} from "@/lib/constants";
 import { formatInvoiceNumber } from "@/lib/invoice-number";
 import { calculateAmountCents } from "@/lib/money";
 import type { Db } from "@/server/db";
@@ -85,6 +89,30 @@ function sumMinutes(entries: { minutes: number }[]): number {
   return entries.reduce((total, entry) => total + entry.minutes, 0);
 }
 
+/**
+ * The invoice standing for a month, ignoring voided ones.
+ *
+ * A month used to be unique in the database, but voiding has to leave the month
+ * billable again, so the rule lives here: at most one invoice per month that is
+ * not void.
+ */
+export async function findLiveInvoiceForMonth(
+  db: Db,
+  clientId: string,
+  year: number,
+  month: number,
+) {
+  return db.invoice.findFirst({
+    where: {
+      clientId,
+      periodYear: year,
+      periodMonth: month,
+      status: { not: "void" },
+    },
+    select: { id: true, number: true, status: true },
+  });
+}
+
 /** What generating an invoice for a month would produce, before it exists. */
 export interface InvoiceMonthPreview {
   periodLabel: string;
@@ -120,16 +148,7 @@ export async function previewInvoiceMonth(
     throw new DomainError("CLIENT_NOT_FOUND", `No client with id ${clientId}`);
   }
 
-  const existing = await db.invoice.findUnique({
-    where: {
-      clientId_periodYear_periodMonth: {
-        clientId,
-        periodYear: year,
-        periodMonth: month,
-      },
-    },
-    select: { id: true, number: true, status: true },
-  });
+  const existing = await findLiveInvoiceForMonth(db, clientId, year, month);
 
   const entries = await findBillableEntries(db, clientId, year, month);
   const totalMinutes = sumMinutes(entries);
@@ -167,15 +186,12 @@ export async function createInvoiceDraft(
     );
   }
 
-  const existing = await prisma.invoice.findUnique({
-    where: {
-      clientId_periodYear_periodMonth: {
-        clientId: data.clientId,
-        periodYear: data.year,
-        periodMonth: data.month,
-      },
-    },
-  });
+  const existing = await findLiveInvoiceForMonth(
+    prisma,
+    data.clientId,
+    data.year,
+    data.month,
+  );
 
   if (existing) {
     throw new DomainError(
@@ -228,9 +244,99 @@ export async function createInvoiceDraft(
 }
 
 /**
- * Hands out the next correlative. The counter only ever moves forward, so
- * deleting a draft does not free its number.
+ * The lowest value the counter may hold without handing out a number that has
+ * already been printed on an issued invoice.
  */
+export async function getSequenceFloor(db: Db): Promise<number> {
+  // Voided invoices keep their number: it was printed on a document, so it can
+  // never be handed out again. Filtering on "issued" here would release it.
+  const highest = await db.invoice.aggregate({
+    where: { sequence: { not: null } },
+    _max: { sequence: true },
+  });
+
+  return Math.max(
+    MIN_INVOICE_SEQUENCE,
+    (highest._max.sequence ?? 0) + MIN_INVOICE_SEQUENCE,
+  );
+}
+
+export interface InvoiceSequenceState {
+  /** The number the next issued invoice will carry. */
+  nextValue: number;
+  /** The lowest value `setInvoiceSequence` would accept right now. */
+  floor: number;
+  /** Highest number already printed, or null when nothing has been issued. */
+  lastIssued: number | null;
+}
+
+export async function getInvoiceSequenceState(
+  db: Db,
+): Promise<InvoiceSequenceState> {
+  const [sequence, highest] = await Promise.all([
+    db.invoiceSequence.findUnique({ where: { id: SINGLETON_ID } }),
+    db.invoice.aggregate({
+      where: { sequence: { not: null } },
+      _max: { sequence: true },
+    }),
+  ]);
+
+  if (!sequence) {
+    throw new DomainError(
+      "SEQUENCE_NOT_INITIALISED",
+      "The invoice counter is missing. Run the seed.",
+    );
+  }
+
+  const lastIssued = highest._max.sequence ?? null;
+
+  return {
+    nextValue: sequence.nextValue,
+    floor: Math.max(
+      MIN_INVOICE_SEQUENCE,
+      (lastIssued ?? 0) + MIN_INVOICE_SEQUENCE,
+    ),
+    lastIssued,
+  };
+}
+
+/**
+ * Moves the counter, so numbering can continue a series issued before this
+ * application existed, or skip ahead after invoices were sent by other means.
+ *
+ * Going below an already-issued number is refused: the correlative is printed
+ * on documents the client has, and `Invoice.sequence` is unique, so a reused
+ * value would either duplicate a document or fail mid-issue.
+ */
+export async function setInvoiceSequence(
+  db: Db,
+  nextValue: number,
+): Promise<InvoiceSequenceState> {
+  if (!Number.isInteger(nextValue)) {
+    throw new DomainError(
+      "SEQUENCE_INVALID",
+      `The counter must be a whole number; received ${nextValue}.`,
+    );
+  }
+
+  const floor = await getSequenceFloor(db);
+
+  if (nextValue < floor) {
+    throw new DomainError(
+      "SEQUENCE_WOULD_REUSE",
+      `The counter cannot go below ${floor}: ${formatInvoiceNumber(floor - MIN_INVOICE_SEQUENCE)} has already been issued.`,
+    );
+  }
+
+  await db.invoiceSequence.upsert({
+    where: { id: SINGLETON_ID },
+    update: { nextValue },
+    create: { id: SINGLETON_ID, nextValue },
+  });
+
+  return getInvoiceSequenceState(db);
+}
+
 async function allocateSequence(db: Db): Promise<number> {
   const sequence = await db.invoiceSequence
     .update({
@@ -309,6 +415,64 @@ export async function issueInvoice(
   });
 }
 
+/**
+ * Voids an issued invoice: the document stays on record with its number and a
+ * reason, and its entries go back to the unbilled pool so the month can be
+ * invoiced again.
+ *
+ * The number is deliberately *not* released. It was printed on a document that
+ * may already be in the client's hands, so reusing it would put two different
+ * invoices under the same correlative. A gap in the numbering is normal and
+ * explainable; a duplicate is not.
+ */
+export async function voidInvoice(
+  prisma: PrismaClient,
+  invoiceId: string,
+  reason: string,
+  voidedAt: Date,
+) {
+  const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId } });
+
+  if (!invoice) {
+    throw new DomainError("INVOICE_NOT_FOUND", `No invoice with id ${invoiceId}`);
+  }
+
+  if (invoice.status === "void") {
+    throw new DomainError(
+      "INVOICE_VOIDED",
+      `Invoice ${invoice.number} was already voided`,
+    );
+  }
+
+  if (invoice.status !== "issued") {
+    throw new DomainError(
+      "INVOICE_NOT_ISSUED",
+      "Only an issued invoice is voided; a draft is discarded instead.",
+    );
+  }
+
+  const trimmedReason = reason.trim();
+
+  if (trimmedReason === "") {
+    throw new DomainError(
+      "VOID_REASON_REQUIRED",
+      "Escribe el motivo de la anulación: queda en el registro del documento.",
+    );
+  }
+
+  return prisma.$transaction(async (tx) => {
+    await tx.entry.updateMany({
+      where: { invoiceId },
+      data: { invoiceId: null },
+    });
+
+    return tx.invoice.update({
+      where: { id: invoiceId },
+      data: { status: "void", voidedAt, voidReason: trimmedReason },
+    });
+  });
+}
+
 /** Deletes a draft and releases its entries so they can be billed later. */
 export async function deleteInvoiceDraft(
   prisma: PrismaClient,
@@ -320,10 +484,13 @@ export async function deleteInvoiceDraft(
     throw new DomainError("INVOICE_NOT_FOUND", `No invoice with id ${invoiceId}`);
   }
 
-  if (invoice.status === "issued") {
+  // Checked positively on purpose: a voided invoice is neither draft nor
+  // issued, and testing only for "issued" let it be deleted — destroying the
+  // very record voiding exists to keep.
+  if (invoice.status !== "draft") {
     throw new DomainError(
-      "INVOICE_ALREADY_ISSUED",
-      `Invoice ${invoice.number} is issued and cannot be deleted`,
+      invoice.status === "void" ? "INVOICE_VOIDED" : "INVOICE_ALREADY_ISSUED",
+      `Invoice ${invoice.number ?? invoiceId} is ${invoice.status} and cannot be deleted`,
     );
   }
 

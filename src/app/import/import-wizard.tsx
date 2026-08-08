@@ -1,8 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useMemo, useState } from "react";
-import { applyImportAction, previewImportAction } from "@/app/import/actions";
-import { EMPTY_IMPORT_STATE } from "@/app/import/import-state";
+import { importWizardAction } from "@/app/import/actions";
+import {
+  EMPTY_IMPORT_STATE,
+  type ImportStep,
+} from "@/app/import/import-state";
 import {
   Badge,
   Button,
@@ -31,19 +35,41 @@ function KeyList({ keys }: { keys: string[] }) {
   );
 }
 
-export function ImportWizard({ projects }: { projects: ProjectCandidate[] }) {
-  const [previewState, previewAction, previewPending] = useActionState(
-    previewImportAction,
-    EMPTY_IMPORT_STATE,
+function ProjectOptions({ projects }: { projects: ProjectCandidate[] }) {
+  return (
+    <>
+      {projects.map((project) => (
+        <option key={project.id} value={project.id}>
+          {project.name}
+        </option>
+      ))}
+    </>
   );
-  const [applyState, applyAction, applyPending] = useActionState(
-    applyImportAction,
-    EMPTY_IMPORT_STATE,
-  );
-  const [assigneeFilter, setAssigneeFilter] = useState(ALL_ASSIGNEES);
+}
 
-  const preview = previewState.preview;
-  const result = applyState.result;
+export function ImportWizard({ projects }: { projects: ProjectCandidate[] }) {
+  const [state, formAction, pending] = useActionState(
+    importWizardAction,
+    EMPTY_IMPORT_STATE,
+  );
+  /**
+   * Which form was submitted last. Both buttons share one `pending` flag, so
+   * this is what tells them apart; a stale value is harmless because every
+   * read is gated on `pending` being true.
+   */
+  const [submittedStep, setSubmittedStep] = useState<ImportStep | null>(null);
+  const [assigneeFilter, setAssigneeFilter] = useState(ALL_ASSIGNEES);
+  /** Project chosen for each ticket whose brand matched nothing, by key. */
+  const [manualProjects, setManualProjects] = useState<Record<string, string>>(
+    {},
+  );
+
+  const { result } = state;
+  // A finished import never shows the list it just consumed. The action already
+  // clears one when it sets the other; enforcing it here too means the rule
+  // holds whatever the action returns, which is the bug that made a completed
+  // import look like nothing had happened.
+  const preview = result ? null : state.preview;
 
   // Each group keeps only the tickets the assignee filter lets through; the
   // new/existing splits are narrowed alongside so the counts stay honest.
@@ -80,11 +106,44 @@ export function ImportWizard({ projects }: { projects: ProjectCandidate[] }) {
     0,
   );
 
+  const unassignedCount = visibleGroups
+    .filter((group) => group.project === null)
+    .reduce(
+      (total, group) =>
+        total +
+        group.selected.filter((ticket) => !manualProjects[ticket.key]).length,
+      0,
+    );
+
+  function assignAll(tickets: { key: string }[], projectId: string): void {
+    setManualProjects({
+      ...manualProjects,
+      ...Object.fromEntries(tickets.map((ticket) => [ticket.key, projectId])),
+    });
+  }
+
+  // Unresolved tickets travel under the project picked for each one; those
+  // still without a choice go with a null project so the server refuses them.
   const groupsPayload = JSON.stringify(
-    visibleGroups.map((group) => ({
-      projectId: group.project?.id ?? null,
-      tickets: group.selected,
-    })),
+    visibleGroups.flatMap((group) => {
+      if (group.project) {
+        return [{ projectId: group.project.id, tickets: group.selected }];
+      }
+
+      const byChosenProject = new Map<string | null, typeof group.selected>();
+
+      for (const ticket of group.selected) {
+        const projectId = manualProjects[ticket.key] || null;
+        const bucket = byChosenProject.get(projectId) ?? [];
+        bucket.push(ticket);
+        byChosenProject.set(projectId, bucket);
+      }
+
+      return [...byChosenProject].map(([projectId, tickets]) => ({
+        projectId,
+        tickets,
+      }));
+    }),
   );
 
   const totalNew =
@@ -103,11 +162,41 @@ export function ImportWizard({ projects }: { projects: ProjectCandidate[] }) {
 
   return (
     <div className="flex flex-col gap-6">
+      {result ? (
+        <section
+          // Sits above the upload form on purpose: the review list is gone by
+          // now, so the outcome is the first thing on screen instead of a
+          // footnote under a list the user has to scroll past.
+          role="status"
+          className="rounded-lg border border-emerald-600/30 bg-emerald-500/10 p-4"
+        >
+          <h2 className="text-sm font-semibold text-emerald-900 dark:text-emerald-300">
+            Importación completada
+          </h2>
+          <p className="mt-1 text-sm">
+            {result.created} tickets creados · {result.updated} actualizados ·{" "}
+            {result.epicsCreated} epics creados.
+          </p>
+          <Link
+            href="/tickets"
+            className="mt-3 inline-block text-sm font-medium underline"
+          >
+            Ver los tickets
+          </Link>
+        </section>
+      ) : null}
+
       <Card title="1. Subir los archivos">
-        <form action={previewAction} className="flex flex-col gap-3">
+        <form
+          action={formAction}
+          onSubmit={() => setSubmittedStep("preview")}
+          className="flex flex-col gap-3"
+        >
+          <input type="hidden" name="step" value="preview" />
+
           <Field
             label="XML exportados de Jira"
-            hint="Puedes seleccionar varios a la vez, incluso de proyectos distintos: cada ticket va al proyecto que nombra su prefijo (ej. «CNET | …»)."
+            hint="Puedes seleccionar varios a la vez, incluso de proyectos distintos: cada ticket va al proyecto que nombra su campo «Brand» en Jira o, si no lo trae, su prefijo (ej. «CNET | …»)."
           >
             <Input
               type="file"
@@ -118,11 +207,13 @@ export function ImportWizard({ projects }: { projects: ProjectCandidate[] }) {
             />
           </Field>
 
-          <ErrorMessage>{previewState.error}</ErrorMessage>
+          {preview ? null : <ErrorMessage>{state.error}</ErrorMessage>}
 
           <div>
-            <Button type="submit" disabled={previewPending}>
-              {previewPending ? "Leyendo…" : "Leer archivos"}
+            <Button type="submit" disabled={pending}>
+              {pending && submittedStep === "preview"
+                ? "Leyendo…"
+                : "Leer archivos"}
             </Button>
           </div>
         </form>
@@ -130,12 +221,18 @@ export function ImportWizard({ projects }: { projects: ProjectCandidate[] }) {
 
       {preview ? (
         <Card title="2. Revisar y confirmar">
-          <form action={applyAction} className="flex flex-col gap-4 text-sm">
-            {previewState.fileNames.length > 0 ? (
+          <form
+            action={formAction}
+            onSubmit={() => setSubmittedStep("apply")}
+            className="flex flex-col gap-4 text-sm"
+          >
+            <input type="hidden" name="step" value="apply" />
+
+            {state.fileNames.length > 0 ? (
               <p className="text-xs opacity-70">
-                {previewState.fileNames.join(", ")}
-                {previewState.duplicateCount > 0
-                  ? ` · ${previewState.duplicateCount} issues repetidos entre archivos (se importan una sola vez)`
+                {state.fileNames.join(", ")}
+                {state.duplicateCount > 0
+                  ? ` · ${state.duplicateCount} issues repetidos entre archivos (se importan una sola vez)`
                   : ""}
               </p>
             ) : null}
@@ -184,19 +281,66 @@ export function ImportWizard({ projects }: { projects: ProjectCandidate[] }) {
                     {group.project.name} · {group.selected.length} issues
                   </p>
                 ) : (
-                  <Field
-                    label={`Sin marca reconocida · ${group.selected.length} issues`}
-                    hint="Su prefijo no coincide con ningún proyecto; elige el destino."
-                  >
-                    <Select name="unmatchedProjectId" defaultValue="" required>
-                      <option value="">Selecciona un proyecto…</option>
-                      {projects.map((project) => (
-                        <option key={project.id} value={project.id}>
-                          {project.name}
-                        </option>
+                  <>
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                      <div>
+                        <p className="font-medium">
+                          Sin marca reconocida · {group.selected.length} issues
+                        </p>
+                        <p className="text-xs opacity-70">
+                          Ni su campo «Brand» ni su prefijo coinciden con algún
+                          proyecto; elige el destino de cada uno.
+                        </p>
+                      </div>
+                      <div className="w-56">
+                        <Field label="Asignar todos a">
+                          <Select
+                            aria-label="Asignar todos los tickets sin marca a un proyecto"
+                            value=""
+                            onChange={(event) => {
+                              if (event.target.value) {
+                                assignAll(group.selected, event.target.value);
+                              }
+                            }}
+                          >
+                            <option value="">Elegir proyecto…</option>
+                            <ProjectOptions projects={projects} />
+                          </Select>
+                        </Field>
+                      </div>
+                    </div>
+
+                    <ul className="flex flex-col divide-y divide-black/10 dark:divide-white/15">
+                      {group.selected.map((ticket) => (
+                        <li
+                          key={ticket.key}
+                          className="flex flex-wrap items-center justify-between gap-2 py-2"
+                        >
+                          <p className="min-w-0 flex-1 truncate">
+                            <span className="font-mono text-xs opacity-70">
+                              {ticket.key}
+                            </span>{" "}
+                            {ticket.title}
+                          </p>
+                          <div className="w-48 shrink-0">
+                            <Select
+                              aria-label={`Proyecto para ${ticket.key}`}
+                              value={manualProjects[ticket.key] ?? ""}
+                              onChange={(event) =>
+                                setManualProjects({
+                                  ...manualProjects,
+                                  [ticket.key]: event.target.value,
+                                })
+                              }
+                            >
+                              <option value="">Selecciona…</option>
+                              <ProjectOptions projects={projects} />
+                            </Select>
+                          </div>
+                        </li>
                       ))}
-                    </Select>
-                  </Field>
+                    </ul>
+                  </>
                 )}
 
                 {group.selectedNew.length > 0 ? (
@@ -234,28 +378,28 @@ export function ImportWizard({ projects }: { projects: ProjectCandidate[] }) {
 
             <input type="hidden" name="groups" value={groupsPayload} />
 
-            <ErrorMessage>{applyState.error}</ErrorMessage>
+            <ErrorMessage>{state.error}</ErrorMessage>
 
-            <div>
+            <div className="flex items-center gap-3">
               <Button
                 type="submit"
-                disabled={applyPending || totalSelected === 0}
+                disabled={
+                  pending || totalSelected === 0 || unassignedCount > 0
+                }
               >
-                {applyPending
+                {pending && submittedStep === "apply"
                   ? "Importando…"
                   : `Importar ${totalSelected} issues`}
               </Button>
+              {unassignedCount > 0 ? (
+                <span className="text-xs text-amber-800 dark:text-amber-300">
+                  {unassignedCount === 1
+                    ? "1 ticket sin proyecto asignado."
+                    : `${unassignedCount} tickets sin proyecto asignado.`}
+                </span>
+              ) : null}
             </div>
           </form>
-        </Card>
-      ) : null}
-
-      {result ? (
-        <Card title="Resultado">
-          <p className="text-sm">
-            {result.created} tickets creados, {result.updated} actualizados,{" "}
-            {result.epicsCreated} epics creados.
-          </p>
         </Card>
       ) : null}
     </div>

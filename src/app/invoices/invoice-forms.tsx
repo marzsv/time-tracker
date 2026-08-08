@@ -7,8 +7,16 @@ import {
   deleteInvoiceDraftAction,
   issueInvoiceAction,
   previewInvoiceMonthAction,
+  voidInvoiceAction,
 } from "@/app/invoices/actions";
-import { Button, ErrorMessage, Field, Input, Select } from "@/components/ui";
+import {
+  Button,
+  ErrorMessage,
+  Field,
+  Input,
+  Select,
+  Textarea,
+} from "@/components/ui";
 import { MONTH_SHORT_LABELS } from "@/lib/constants";
 import { formatHours } from "@/lib/duration";
 import { formatCents } from "@/lib/money";
@@ -201,6 +209,71 @@ export function DeleteDraftButton({ invoiceId }: { invoiceId: string }) {
         {pending ? "Descartando…" : "Descartar borrador"}
       </Button>
       <ErrorMessage>{state.error}</ErrorMessage>
+    </form>
+  );
+}
+
+const VOID_CONFIRMATION =
+  "¿Anular esta invoice? Su número queda consumido para siempre y sus entries vuelven a quedar facturables.";
+
+/** Length limit on the void reason, which is stored with the document. */
+const VOID_REASON_MAX_LENGTH = 200;
+
+/**
+ * Voiding is the way out of a mistaken invoice that was already issued. It is
+ * deliberately not a delete: the number stays on record, so the client's copy
+ * always has a counterpart here.
+ */
+export function VoidInvoiceForm({
+  invoiceId,
+  number,
+}: {
+  invoiceId: string;
+  number: string | null;
+}) {
+  const [state, formAction, pending] = useActionState(
+    voidInvoiceAction,
+    EMPTY_ACTION_STATE,
+  );
+
+  return (
+    <form
+      action={formAction}
+      onSubmit={(event) => {
+        if (!confirm(VOID_CONFIRMATION)) {
+          event.preventDefault();
+        }
+      }}
+      className="flex flex-col gap-3"
+    >
+      <input type="hidden" name="invoiceId" value={invoiceId} />
+
+      <p className="text-sm opacity-70">
+        {number} seguirá visible como anulada y su número no se reutiliza. Sus
+        entries vuelven a quedar disponibles para emitir una invoice nueva del
+        mismo mes.
+      </p>
+
+      <Field
+        label="Motivo"
+        hint="Queda guardado con el documento; te dirá dentro de un año por qué la anulaste."
+      >
+        <Textarea
+          name="reason"
+          rows={2}
+          maxLength={VOID_REASON_MAX_LENGTH}
+          placeholder="Ej. PO equivocado"
+          required
+        />
+      </Field>
+
+      <ErrorMessage>{state.error}</ErrorMessage>
+
+      <div>
+        <Button type="submit" variant="danger" disabled={pending}>
+          {pending ? "Anulando…" : "Anular invoice"}
+        </Button>
+      </div>
     </form>
   );
 }

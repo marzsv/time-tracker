@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import {
   DeleteDraftButton,
   IssueInvoiceForm,
+  VoidInvoiceForm,
 } from "@/app/invoices/invoice-forms";
 import { Badge, Card, EmptyState, PageHeading } from "@/components/ui";
 import { formatCalendarDate } from "@/lib/calendar";
@@ -45,6 +46,7 @@ export default async function InvoiceDetailPage({
   });
 
   const isIssued = invoice.status === "issued";
+  const isVoid = invoice.status === "void";
   const issuer = isIssued ? null : await getIssuer(prisma);
   const isMissingIssuer = !isIssued && issuer === null;
 
@@ -55,8 +57,10 @@ export default async function InvoiceDetailPage({
         subtitle={
           <span className="flex items-center gap-2">
             <span>{invoice.client.name}</span>
-            <Badge tone={isIssued ? "success" : "warning"}>
-              {isIssued ? "Emitida" : "Borrador"}
+            <Badge
+              tone={isVoid ? "neutral" : isIssued ? "success" : "warning"}
+            >
+              {isVoid ? "Anulada" : isIssued ? "Emitida" : "Borrador"}
             </Badge>
           </span>
         }
@@ -98,7 +102,7 @@ export default async function InvoiceDetailPage({
           </dl>
         </Card>
 
-        {isIssued ? null : (
+        {isIssued || isVoid ? null : (
           <Card title="Emitir">
             <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
               <div className="sm:max-w-sm sm:flex-1">
@@ -121,6 +125,34 @@ export default async function InvoiceDetailPage({
             </div>
           </Card>
         )}
+
+        {isVoid ? (
+          <section className="rounded-lg border border-black/15 bg-black/5 p-4 dark:border-white/20 dark:bg-white/10">
+            <h2 className="text-sm font-semibold">Invoice anulada</h2>
+            <p className="mt-1 text-sm">
+              {invoice.voidReason}
+            </p>
+            <p className="mt-2 text-xs opacity-70">
+              Anulada el{" "}
+              {invoice.voidedAt
+                ? formatCalendarDate(invoice.voidedAt)
+                : "—"}
+              . Su número no se reutiliza, y sus entries volvieron a quedar
+              disponibles para facturar.
+            </p>
+          </section>
+        ) : null}
+
+        {isIssued ? (
+          <Card title="Anular">
+            <div className="sm:max-w-lg">
+              <VoidInvoiceForm
+                invoiceId={invoice.id}
+                number={invoice.number}
+              />
+            </div>
+          </Card>
+        ) : null}
 
         <Card title={`Entries cubiertos (${invoice.entries.length})`}>
           {invoice.entries.length === 0 ? (

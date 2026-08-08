@@ -1,16 +1,36 @@
 import "dotenv/config";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaClient } from "@/generated/prisma/client";
-import { SINGLETON_ID } from "@/lib/constants";
+import { MIN_INVOICE_SEQUENCE, SINGLETON_ID } from "@/lib/constants";
 
 /** Agreed rate with Coderfull: $30.00 per hour. */
 const HOURLY_RATE_CENTS = 3000;
 
 /**
- * Invoices up to INV-00010 were issued before this application existed, so the
- * correlative continues from there instead of restarting at 1.
+ * Where the correlative starts on a database that has none yet. Set
+ * INVOICE_SEQUENCE_START when the numbering continues a series issued before
+ * this application existed — e.g. 11 to follow an INV-00010 sent by hand.
+ *
+ * It only applies on first creation; an existing counter is never touched, and
+ * moving one is `npm run invoice:sequence`.
  */
-const FIRST_AVAILABLE_SEQUENCE = 11;
+function readStartingSequence(): number {
+  const configured = process.env.INVOICE_SEQUENCE_START;
+
+  if (!configured) {
+    return MIN_INVOICE_SEQUENCE;
+  }
+
+  const parsed = Number(configured);
+
+  if (!Number.isInteger(parsed) || parsed < MIN_INVOICE_SEQUENCE) {
+    throw new Error(
+      `INVOICE_SEQUENCE_START must be a whole number >= ${MIN_INVOICE_SEQUENCE}; received "${configured}".`,
+    );
+  }
+
+  return parsed;
+}
 
 /** Every project gets this epic so manually created tickets always have a home. */
 const DEFAULT_EPIC_NAME = "General";
@@ -100,7 +120,7 @@ async function seed(prisma: PrismaClient): Promise<void> {
   const sequence = await prisma.invoiceSequence.upsert({
     where: { id: SINGLETON_ID },
     update: {},
-    create: { id: SINGLETON_ID, nextValue: FIRST_AVAILABLE_SEQUENCE },
+    create: { id: SINGLETON_ID, nextValue: readStartingSequence() },
   });
   console.log(`invoice sequence: next is ${sequence.nextValue}`);
 }

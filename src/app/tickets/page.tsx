@@ -11,6 +11,7 @@ import {
 import { Badge, Card, EmptyState, PageHeading } from "@/components/ui";
 import { formatEpicLabel } from "@/lib/epic-label";
 import { prisma } from "@/lib/prisma";
+import { parseComponents } from "@/lib/ticket-components";
 import { listProjectsWithEpics, listTickets } from "@/server/tickets";
 
 export const metadata = { title: "Tickets" };
@@ -150,7 +151,10 @@ export default async function TicketsPage({
                           .join(" · ")}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                      {parseComponents(ticket.components).map((component) => (
+                        <Badge key={component}>{component}</Badge>
+                      ))}
                       {ticket.priority ? (
                         <Badge tone="warning">{ticket.priority}</Badge>
                       ) : null}

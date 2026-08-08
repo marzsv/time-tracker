@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { parseCalendarDate } from "@/lib/calendar";
+import { parseCalendarDate, todayCalendarDate } from "@/lib/calendar";
 import { prisma } from "@/lib/prisma";
 import {
   type ActionState,
@@ -16,6 +16,7 @@ import {
   getDefaultClient,
   type InvoiceMonthPreview,
   issueInvoice,
+  voidInvoice,
   previewInvoiceMonth,
 } from "@/server/invoices";
 
@@ -97,4 +98,27 @@ export async function deleteInvoiceDraftAction(
 
   revalidatePath("/invoices");
   redirect("/invoices");
+}
+
+export async function voidInvoiceAction(
+  previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const invoiceId = String(formData.get("invoiceId") ?? "");
+
+  try {
+    await voidInvoice(
+      prisma,
+      invoiceId,
+      String(formData.get("reason") ?? ""),
+      todayCalendarDate(),
+    );
+  } catch (error) {
+    return failed(previous, error);
+  }
+
+  revalidatePath(`/invoices/${invoiceId}`);
+  revalidatePath("/invoices");
+
+  return succeeded(previous);
 }

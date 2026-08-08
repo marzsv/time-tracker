@@ -16,6 +16,7 @@ import {
   formatWeekRangeLabel,
   monthPeriodOf,
   parseCalendarDate,
+  todayCalendarDate,
   weekPeriodOf,
 } from "@/lib/calendar";
 import { summariseDays } from "@/lib/day-summaries";
@@ -340,7 +341,7 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
           <MonthCalendar
             selectedDate={date}
             summaries={monthSummaries}
-            todayKey={formatCalendarDate(new Date())}
+            todayKey={formatCalendarDate(todayCalendarDate())}
           />
         </div>
       </div>

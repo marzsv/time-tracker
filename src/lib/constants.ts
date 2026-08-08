@@ -6,8 +6,13 @@ export const TICKET_SOURCES = ["manual", "jira"] as const;
 
 export type TicketSource = (typeof TICKET_SOURCES)[number];
 
-/** Allowed values for Invoice.status. */
-export const INVOICE_STATUSES = ["draft", "issued"] as const;
+/**
+ * Allowed values for Invoice.status.
+ *
+ * `void` is the terminal state of a mistaken invoice: its correlative stays
+ * consumed for good, so a number is never printed on two documents.
+ */
+export const INVOICE_STATUSES = ["draft", "issued", "void"] as const;
 
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 
@@ -46,6 +51,13 @@ export const TITLE_MAX_LENGTH = 200;
 /** Invoice correlative: INV-00010 */
 export const INVOICE_NUMBER_PREFIX = "INV-";
 export const INVOICE_NUMBER_DIGITS = 5;
+
+/**
+ * The counter never hands out a number below this, and a fresh database starts
+ * here unless INVOICE_SEQUENCE_START says otherwise. Set that variable when the
+ * numbering continues a series issued before this application existed.
+ */
+export const MIN_INVOICE_SEQUENCE = 1;
 
 /** The single row of Issuer and InvoiceSequence is addressed by this id. */
 export const SINGLETON_ID = "singleton";

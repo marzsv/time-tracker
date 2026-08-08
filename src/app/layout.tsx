@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
-import { formatCalendarDate } from "@/lib/calendar";
+import { formatCalendarDate, todayCalendarDate } from "@/lib/calendar";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -30,7 +30,7 @@ const NAV_LINKS = [
 ];
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  const today = formatCalendarDate(new Date());
+  const today = formatCalendarDate(todayCalendarDate());
 
   return (
     <html

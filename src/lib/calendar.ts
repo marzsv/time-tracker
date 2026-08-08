@@ -29,6 +29,22 @@ export function toCalendarDate(date: Date): Date {
   );
 }
 
+/**
+ * The calendar date it is *right now*, where the machine is.
+ *
+ * Calendar dates are stored at UTC midnight so a logged day never drifts with
+ * the timezone — but deciding which day "today" is has to use the local clock.
+ * Reading UTC parts here is what made the app roll over to tomorrow at 18:00
+ * in El Salvador (UTC-6): so the local parts are read first, and only then
+ * pinned to UTC midnight for storage.
+ *
+ * The timezone is the one the process runs in. That is the user's own machine
+ * for a local app; deploying this to a UTC server would need an explicit TZ.
+ */
+export function todayCalendarDate(now: Date = new Date()): Date {
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+}
+
 /** Parses an ISO calendar date ("2025-03-31") into UTC midnight. */
 export function parseCalendarDate(value: string): Date {
   const parsed = new Date(`${value}T00:00:00.000Z`);

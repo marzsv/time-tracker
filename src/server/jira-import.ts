@@ -1,6 +1,7 @@
 import { XMLParser } from "fast-xml-parser";
 import type { PrismaClient } from "@/generated/prisma/client";
-import { parseBrand } from "@/lib/ticket-title";
+import { serializeComponents } from "@/lib/ticket-components";
+import { parseBrand, parseBrandCandidates } from "@/lib/ticket-title";
 import type { Db } from "@/server/db";
 import { DomainError, isDomainError } from "@/server/errors";
 
@@ -10,6 +11,13 @@ import { DomainError, isDomainError } from "@/server/errors";
  * comes from the `<parent>` element instead.
  */
 const EPIC_LINK_FIELD_KEY = "com.pyxis.greenhopper.jira:gh-epic-link";
+
+/**
+ * Display name of the Jira custom field naming the brand an issue belongs to.
+ * It is addressed by name because its `key` only states its *type*
+ * (`...customfieldtypes:multiselect`), which a dozen unrelated fields share.
+ */
+const BRAND_FIELD_NAME = "Brand";
 
 /** Epic used when an imported issue is not linked to any epic in Jira. */
 export const FALLBACK_EPIC_NAME = "General";
@@ -30,8 +38,19 @@ export interface JiraTicket {
   epicName: string | null;
   /** Jira project key, e.g. "CNG". */
   projectKey: string | null;
+  /**
+   * Brands read from the Jira `Brand` field. Empty when the field is absent,
+   * which is common — not every Jira project defines it.
+   */
+  brands: string[];
   /** Brand parsed from the summary prefix, e.g. "CNET". */
   brand: string | null;
+  /**
+   * Jira components. Their meaning is decided per Jira project — a brand in
+   * MAPLE ("PCMag"), a functional area in CNG ("Demand", "Platform") — so they
+   * are kept as metadata and never used to route an issue to a project.
+   */
+  components: string[];
 }
 
 export interface EpicSummary {
@@ -109,24 +128,53 @@ function toArray(value: unknown): unknown[] {
   return value === undefined || value === null ? [] : [value];
 }
 
+function customFieldsOf(
+  item: Record<string, unknown>,
+): Record<string, unknown>[] {
+  const container = item.customfields as Record<string, unknown> | undefined;
+
+  return toArray(container?.customfield) as Record<string, unknown>[];
+}
+
+/** Every value of a custom field: a multiselect holds more than one. */
+function customFieldValues(
+  field: Record<string, unknown> | undefined,
+): string[] {
+  const values = field?.customfieldvalues as Record<string, unknown> | undefined;
+
+  return toArray(values?.customfieldvalue)
+    .map(textOf)
+    .filter((value): value is string => value !== null);
+}
+
 function findCustomFieldValue(
   item: Record<string, unknown>,
   fieldKey: string,
 ): string | null {
-  const container = item.customfields as Record<string, unknown> | undefined;
-  const fields = toArray(container?.customfield) as Record<string, unknown>[];
-
-  const field = fields.find(
+  const field = customFieldsOf(item).find(
     (candidate) => candidate[`${ATTRIBUTE_PREFIX}key`] === fieldKey,
   );
 
-  if (!field) {
-    return null;
-  }
+  return customFieldValues(field)[0] ?? null;
+}
 
-  const values = field.customfieldvalues as Record<string, unknown> | undefined;
+/** Values of the custom field whose displayed name is `fieldName`. */
+function findCustomFieldValuesByName(
+  item: Record<string, unknown>,
+  fieldName: string,
+): string[] {
+  const field = customFieldsOf(item).find(
+    (candidate) => textOf(candidate.customfieldname) === fieldName,
+  );
 
-  return textOf(toArray(values?.customfieldvalue)[0]);
+  return customFieldValues(field);
+}
+
+/** Jira repeats `<component>` under `<item>`; there is no wrapper element. */
+function parseComponentNames(item: Record<string, unknown>): string[] {
+  return toArray(item.component)
+    .map(textOf)
+    .filter((component): component is string => component !== null);
 }
 
 /** Comparable form of a project code or brand: "PCMag" and "pcmag" both match. */
@@ -197,7 +245,9 @@ export function parseJiraXml(xml: string): JiraTicket[] {
       epicKey: textOf(item.parent),
       epicName: findCustomFieldValue(item, EPIC_LINK_FIELD_KEY),
       projectKey: attributeOf(item.project, "key"),
+      brands: findCustomFieldValuesByName(item, BRAND_FIELD_NAME),
       brand: parseBrand(title),
+      components: parseComponentNames(item),
     };
   });
 }
@@ -268,8 +318,18 @@ function findProjectByBrand(
 }
 
 /**
- * Picks the destination project from the brand prefix shared by the issues, so
- * the user does not have to select it by hand. Returns null when the brands are
+ * Every brand that could name an issue's project, best source first. The Jira
+ * `Brand` field states it outright, so it wins; the summary prefix is only a
+ * naming convention and often leads with a platform tag instead of a brand
+ * ("WP | Move Offer Group…"), so it is consulted second.
+ */
+export function brandCandidates(ticket: JiraTicket): string[] {
+  return [...ticket.brands, ...parseBrandCandidates(ticket.title)];
+}
+
+/**
+ * Picks the destination project from the brand shared by the issues, so the
+ * user does not have to select it by hand. Returns null when the brands are
  * mixed or none matches a known project.
  */
 export function detectProject(
@@ -278,7 +338,7 @@ export function detectProject(
 ): ProjectCandidate | null {
   const brands = new Set(
     tickets
-      .map((ticket) => ticket.brand)
+      .map((ticket) => ticket.brands[0] ?? ticket.brand)
       .filter((brand): brand is string => brand !== null)
       .map(normalizeCode),
   );
@@ -293,9 +353,29 @@ export function detectProject(
 }
 
 /**
- * Routes each ticket to the project its brand prefix names, so a batch mixing
- * brands lands in the right projects without the user routing by hand. Tickets
- * whose brand matches no known project gather in a final group with a null
+ * The project one ticket belongs to. The `Brand` field is tried first, then
+ * every leading prefix segment of the summary ("WP | ZDNET | …" tries "WP",
+ * then "ZDNET"); the first candidate naming a known project wins.
+ */
+function findProjectForTicket(
+  projects: ProjectCandidate[],
+  ticket: JiraTicket,
+): ProjectCandidate | null {
+  for (const candidate of brandCandidates(ticket)) {
+    const project = findProjectByBrand(projects, candidate);
+
+    if (project) {
+      return project;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Routes each ticket to the project its brand names, so a batch mixing brands
+ * lands in the right projects without the user routing by hand. Tickets whose
+ * brand matches no known project gather in a final group with a null
  * project: the system never guesses their destination (business rule 4.1).
  */
 export function groupTicketsByProject(
@@ -306,9 +386,7 @@ export function groupTicketsByProject(
   const unmatched: JiraTicket[] = [];
 
   for (const ticket of tickets) {
-    const project = ticket.brand
-      ? findProjectByBrand(projects, ticket.brand)
-      : null;
+    const project = findProjectForTicket(projects, ticket);
 
     if (project) {
       const group = ticketsByProjectId.get(project.id) ?? [];
@@ -543,6 +621,7 @@ export async function applyImport(
           priority: ticket.priority,
           assignee: ticket.assignee,
           url: ticket.url,
+          components: serializeComponents(ticket.components),
           epicId,
         };
 

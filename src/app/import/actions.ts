@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import {
   EMPTY_IMPORT_STATE,
+  IMPORT_STEPS,
   type ImportActionState,
+  type ImportStep,
 } from "@/app/import/import-state";
 import { prisma } from "@/lib/prisma";
 import { toActionError } from "@/server/action-result";
@@ -27,13 +29,10 @@ async function loadProjectCandidates(): Promise<ProjectCandidate[]> {
 }
 
 /**
- * Step one: read the files, infer the destination project from the brand
- * prefix and report what the import would do. Nothing is written yet.
+ * Step one: read the files, infer the destination project from the brand and
+ * report what the import would do. Nothing is written yet.
  */
-export async function previewImportAction(
-  _previous: ImportActionState,
-  formData: FormData,
-): Promise<ImportActionState> {
+async function preview(formData: FormData): Promise<ImportActionState> {
   const files = formData
     .getAll("file")
     .filter(
@@ -48,40 +47,36 @@ export async function previewImportAction(
     };
   }
 
-  try {
-    const contents = await Promise.all(
-      files.map(async (file) => ({ name: file.name, xml: await file.text() })),
-    );
-    const { tickets, duplicateCount } = parseJiraXmlFiles(contents);
+  const contents = await Promise.all(
+    files.map(async (file) => ({ name: file.name, xml: await file.text() })),
+  );
+  const { tickets, duplicateCount } = parseJiraXmlFiles(contents);
 
-    if (tickets.length === 0) {
-      return {
-        ...EMPTY_IMPORT_STATE,
-        error:
-          files.length === 1
-            ? "El archivo no contiene issues."
-            : "Los archivos no contienen issues.",
-      };
-    }
-
-    const projects = await loadProjectCandidates();
-
-    if (projects.length === 0) {
-      return {
-        ...EMPTY_IMPORT_STATE,
-        error: "No hay proyectos configurados. Corre el seed.",
-      };
-    }
-
+  if (tickets.length === 0) {
     return {
       ...EMPTY_IMPORT_STATE,
-      preview: await buildImportPreview(prisma, tickets, projects),
-      fileNames: files.map((file) => file.name),
-      duplicateCount,
+      error:
+        files.length === 1
+          ? "El archivo no contiene issues."
+          : "Los archivos no contienen issues.",
     };
-  } catch (error) {
-    return { ...EMPTY_IMPORT_STATE, error: toActionError(error) };
   }
+
+  const projects = await loadProjectCandidates();
+
+  if (projects.length === 0) {
+    return {
+      ...EMPTY_IMPORT_STATE,
+      error: "No hay proyectos configurados. Corre el seed.",
+    };
+  }
+
+  return {
+    ...EMPTY_IMPORT_STATE,
+    preview: await buildImportPreview(prisma, tickets, projects),
+    fileNames: files.map((file) => file.name),
+    duplicateCount,
+  };
 }
 
 /** A group as the wizard serialises it: null while its project is unresolved. */
@@ -90,45 +85,71 @@ interface ReviewedGroup {
   tickets: JiraTicket[];
 }
 
-/** Step two: write the reviewed issues in a single transaction. */
-export async function applyImportAction(
-  _previous: ImportActionState,
+/**
+ * Step two: write the reviewed issues in a single transaction.
+ *
+ * On success the preview is dropped, which is what removes the review list from
+ * the screen and leaves the result in its place. On failure it is kept, so the
+ * user can correct the problem without re-reading the files.
+ */
+async function apply(
+  previous: ImportActionState,
   formData: FormData,
 ): Promise<ImportActionState> {
-  const unmatchedProjectId = String(formData.get("unmatchedProjectId") ?? "");
+  const reviewedGroups = JSON.parse(
+    String(formData.get("groups") ?? "[]"),
+  ) as ReviewedGroup[];
+
+  const groups = reviewedGroups.filter((group) => group.tickets.length > 0);
+
+  if (groups.length === 0) {
+    return { ...previous, error: "El filtro dejó fuera todos los issues." };
+  }
+
+  if (groups.some((group) => !group.projectId)) {
+    return {
+      ...previous,
+      error: "Elige el proyecto de cada ticket sin marca reconocida.",
+    };
+  }
+
+  const result = await applyImport(
+    prisma,
+    groups.map((group) => ({
+      projectId: group.projectId as string,
+      tickets: group.tickets,
+    })),
+  );
+
+  revalidatePath("/tickets");
+
+  return { ...EMPTY_IMPORT_STATE, result };
+}
+
+function isImportStep(value: string): value is ImportStep {
+  return (IMPORT_STEPS as readonly string[]).includes(value);
+}
+
+/**
+ * Both wizard forms share this action, and therefore a single piece of state.
+ * Splitting them meant the apply step cleared a `preview` nobody rendered while
+ * the visible one stayed on screen, so a finished import looked like a no-op.
+ */
+export async function importWizardAction(
+  previous: ImportActionState,
+  formData: FormData,
+): Promise<ImportActionState> {
+  const step = String(formData.get("step") ?? "");
+
+  if (!isImportStep(step)) {
+    return { ...previous, error: `Paso desconocido: ${step}` };
+  }
 
   try {
-    const reviewedGroups = JSON.parse(
-      String(formData.get("groups") ?? "[]"),
-    ) as ReviewedGroup[];
-
-    const groups = reviewedGroups
-      .filter((group) => group.tickets.length > 0)
-      .map((group) => ({
-        projectId: group.projectId ?? unmatchedProjectId,
-        tickets: group.tickets,
-      }));
-
-    if (groups.length === 0) {
-      return {
-        ...EMPTY_IMPORT_STATE,
-        error: "El filtro dejó fuera todos los issues.",
-      };
-    }
-
-    if (groups.some((group) => group.projectId === "")) {
-      return {
-        ...EMPTY_IMPORT_STATE,
-        error: "Elige el proyecto para los tickets sin marca reconocida.",
-      };
-    }
-
-    const result = await applyImport(prisma, groups);
-
-    revalidatePath("/tickets");
-
-    return { ...EMPTY_IMPORT_STATE, result };
+    return step === "preview"
+      ? await preview(formData)
+      : await apply(previous, formData);
   } catch (error) {
-    return { ...EMPTY_IMPORT_STATE, error: toActionError(error) };
+    return { ...previous, error: toActionError(error) };
   }
 }

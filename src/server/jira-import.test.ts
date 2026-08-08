@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { parseComponents } from "@/lib/ticket-components";
 import { parseBrand } from "@/lib/ticket-title";
 import {
   applyImport,
@@ -38,7 +39,18 @@ interface SyntheticIssue {
   parent?: string;
   epicName?: string;
   assignee?: string;
+  /** Values of the `Brand` multiselect; omitted leaves the field out entirely. */
+  brands?: string[];
+  components?: string[];
 }
+
+/**
+ * The `Brand` field is a plain multiselect, so its `key` names its type and
+ * nothing more — exactly as Jira exports it, and the reason the parser has to
+ * find it by name.
+ */
+const MULTISELECT_FIELD_KEY =
+  "com.atlassian.jira.plugin.system.customfieldtypes:multiselect";
 
 function buildJiraXml(items: SyntheticIssue[]): string {
   const rendered = items
@@ -55,6 +67,7 @@ function buildJiraXml(items: SyntheticIssue[]): string {
       <priority id="2">P1</priority>
       <status id="3">${item.status ?? "In Progress"}</status>
       ${item.assignee ? `<assignee accountid="a1">${item.assignee}</assignee>` : ""}
+      ${(item.components ?? []).map((component) => `<component>${component}</component>`).join("")}
       <customfields>
         ${
           item.epicName
@@ -62,6 +75,16 @@ function buildJiraXml(items: SyntheticIssue[]): string {
                  <customfieldname>Enlace de epic</customfieldname>
                  <customfieldvalues>
                    <customfieldvalue key="$xmlutils.escape($text)">${item.epicName}</customfieldvalue>
+                 </customfieldvalues>
+               </customfield>`
+            : ""
+        }
+        ${
+          item.brands
+            ? `<customfield id="customfield_20895" key="${MULTISELECT_FIELD_KEY}">
+                 <customfieldname>Brand</customfieldname>
+                 <customfieldvalues>
+                   ${item.brands.map((brand, index) => `<customfieldvalue key="${index}"><![CDATA[${brand}]]></customfieldvalue>`).join("")}
                  </customfieldvalues>
                </customfield>`
             : ""
@@ -95,8 +118,21 @@ describe("parseJiraXml against the real export", () => {
       epicKey: "CNG-1404",
       epicName: "CNET | Launch Issues",
       projectKey: "CNG",
+      brands: [],
       brand: "CNET",
+      components: ["Demand"],
     });
+  });
+
+  test("leaves brands empty when the export omits the Brand field", () => {
+    // Arrange: this export carries 25 custom fields, none of them Brand.
+    const xml = REAL_EXPORT;
+
+    // Act
+    const [ticket] = parseJiraXml(xml);
+
+    // Assert
+    expect(ticket.brands).toEqual([]);
   });
 
   test("takes the epic key from <parent>, not from the epic-link field", () => {
@@ -151,6 +187,76 @@ describe("parseBrand", () => {
 
     // Act & Assert
     expect(parseBrand(title)).toBeNull();
+  });
+});
+
+describe("the Brand custom field", () => {
+  test("reads every value of the multiselect", () => {
+    // Arrange
+    const xml = buildJiraXml([
+      { key: "CNG-1", summary: "One", brands: ["CNET", "ZDNET"] },
+    ]);
+
+    // Act
+    const [ticket] = parseJiraXml(xml);
+
+    // Assert
+    expect(ticket.brands).toEqual(["CNET", "ZDNET"]);
+  });
+
+  test("is not confused with another field sharing the multiselect type key", () => {
+    // Arrange
+    const xml = buildJiraXml([{ key: "CNG-1", summary: "One" }]).replace(
+      "<customfields>",
+      `<customfields>
+       <customfield id="customfield_10001" key="${MULTISELECT_FIELD_KEY}">
+         <customfieldname>Primary Goal</customfieldname>
+         <customfieldvalues>
+           <customfieldvalue key="1"><![CDATA[Revenue]]></customfieldvalue>
+         </customfieldvalues>
+       </customfield>`,
+    );
+
+    // Act
+    const [ticket] = parseJiraXml(xml);
+
+    // Assert
+    expect(ticket.brands).toEqual([]);
+  });
+});
+
+describe("components", () => {
+  test("reads the several components an issue may carry", () => {
+    // Arrange
+    const xml = buildJiraXml([
+      { key: "CNG-1", summary: "One", components: ["Demand", "Platform"] },
+    ]);
+
+    // Act
+    const [ticket] = parseJiraXml(xml);
+
+    // Assert
+    expect(ticket.components).toEqual(["Demand", "Platform"]);
+  });
+
+  test("never routes a ticket, since a component is not a brand", () => {
+    // Arrange: in MAPLE the component happens to name a brand, but in CNG it
+    // names a functional area, so it must not decide the destination project.
+    const projects: ProjectCandidate[] = [
+      { id: "p1", code: "pcmag", name: "PCMag" },
+    ];
+    const tickets = parseJiraXml(
+      buildJiraXml([
+        { key: "MAPLE-1", summary: "No prefix at all", components: ["PCMag"] },
+      ]),
+    );
+
+    // Act
+    const groups = groupTicketsByProject(tickets, projects);
+
+    // Assert
+    expect(groups).toHaveLength(1);
+    expect(groups[0].project).toBeNull();
   });
 });
 
@@ -236,6 +342,77 @@ describe("groupTicketsByProject", () => {
     ]);
     expect(groups[1].project?.code).toBe("pcmag");
     expect(groups[1].tickets.map((ticket) => ticket.key)).toEqual(["CNG-2"]);
+  });
+
+  test("routes a ticket whose brand comes after a platform prefix", () => {
+    // Arrange: "WP" is a platform tag, the brand is the second segment.
+    const tickets = parseJiraXml(
+      buildJiraXml([
+        {
+          key: "CNG-4",
+          summary:
+            "WP | PCMag | Add Paid Content label to sponsored articles",
+        },
+      ]),
+    );
+
+    // Act
+    const groups = groupTicketsByProject(tickets, projects);
+
+    // Assert
+    expect(groups).toHaveLength(1);
+    expect(groups[0].project?.code).toBe("pcmag");
+  });
+
+  test("routes by the Brand field when the summary prefix names no project", () => {
+    // Arrange: the real shape of CNG-1410 — the prefix is a platform tag, and
+    // only the Brand field says which brand the work belongs to.
+    const tickets = parseJiraXml(
+      buildJiraXml([
+        {
+          key: "CNG-1410",
+          summary: "WP | Move Offer Group above the fold",
+          brands: ["CNET"],
+        },
+      ]),
+    );
+
+    // Act
+    const groups = groupTicketsByProject(tickets, projects);
+
+    // Assert
+    expect(groups).toHaveLength(1);
+    expect(groups[0].project?.code).toBe("cnet");
+  });
+
+  test("prefers the Brand field over a summary prefix that disagrees", () => {
+    // Arrange
+    const tickets = parseJiraXml(
+      buildJiraXml([
+        { key: "CNG-1", summary: "PCMag | Actually a CNET ticket", brands: ["CNET"] },
+      ]),
+    );
+
+    // Act
+    const groups = groupTicketsByProject(tickets, projects);
+
+    // Assert
+    expect(groups[0].project?.code).toBe("cnet");
+  });
+
+  test("falls back to the summary prefix when the Brand field names no project", () => {
+    // Arrange
+    const tickets = parseJiraXml(
+      buildJiraXml([
+        { key: "CNG-1", summary: "PCMag | One", brands: ["Unknown Brand"] },
+      ]),
+    );
+
+    // Act
+    const groups = groupTicketsByProject(tickets, projects);
+
+    // Assert
+    expect(groups[0].project?.code).toBe("pcmag");
   });
 
   test("collects tickets with an unknown brand into a final group without project", () => {
@@ -447,6 +624,37 @@ describe("import against the database", () => {
     expect(stored?.source).toBe("jira");
     expect(stored?.epic.name).toBe("CNET | Launch Issues");
     expect(stored?.epic.jiraKey).toBe("CNG-1404");
+    expect(parseComponents(stored?.components ?? null)).toEqual(["Demand"]);
+  });
+
+  test("stores every component of an issue, and none when it has none", async () => {
+    // Arrange
+    const tickets = parseJiraXml(
+      buildJiraXml([
+        {
+          key: "CNG-1",
+          summary: "CNET | Several",
+          components: ["Demand", "User Journey"],
+        },
+        { key: "CNG-2", summary: "CNET | None" },
+      ]),
+    );
+
+    // Act
+    await applyImport(prisma, [{ projectId: fixtures.projectId, tickets }]);
+
+    // Assert
+    const withComponents = await prisma.ticket.findUnique({
+      where: { jiraKey: "CNG-1" },
+    });
+    const without = await prisma.ticket.findUnique({
+      where: { jiraKey: "CNG-2" },
+    });
+    expect(parseComponents(withComponents?.components ?? null)).toEqual([
+      "Demand",
+      "User Journey",
+    ]);
+    expect(without?.components).toBeNull();
   });
 
   test("reuses the epic across issues that share it", async () => {
@@ -623,6 +831,30 @@ describe("import against the database", () => {
     });
     expect(first?.epic.projectId).toBe(fixtures.projectId);
     expect(second?.epic.projectId).toBe(zdnet.id);
+  });
+
+  test("accepts two groups pointing at the same project", async () => {
+    // Arrange: a matched group plus a manually assigned ticket, same project.
+    const matched = parseJiraXml(
+      buildJiraXml([{ key: "CNG-1", summary: "CNET | Matched" }]),
+    );
+    const manual = parseJiraXml(
+      buildJiraXml([{ key: "CNG-2", summary: "Unknown | Assigned by hand" }]),
+    );
+
+    // Act
+    const result = await applyImport(prisma, [
+      { projectId: fixtures.projectId, tickets: matched },
+      { projectId: fixtures.projectId, tickets: manual },
+    ]);
+
+    // Assert
+    expect(result.created).toBe(2);
+    expect(
+      await prisma.epic.count({
+        where: { projectId: fixtures.projectId, name: FALLBACK_EPIC_NAME },
+      }),
+    ).toBe(1);
   });
 
   test("writes nothing when the target project does not exist", async () => {

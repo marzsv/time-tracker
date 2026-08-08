@@ -90,6 +90,7 @@ Unidad de trabajo. Siempre pertenece a un epic.
 | `priority` | Prioridad en Jira (ej. "P1") |
 | `assignee` | Persona asignada en Jira |
 | `url` | Enlace al ticket en Jira |
+| `components` | Componentes del ticket en Jira (puede haber varios). Informativo: su significado lo decide cada proyecto de Jira, así que no determina el proyecto destino |
 
 ### Entry
 Registro de trabajo de un día sobre un ticket.
@@ -127,7 +128,12 @@ Documento que se le presenta al cliente.
 2. **Múltiples entries por día.** Un mismo día admite varios entries sobre distintos tickets. Lo habitual es que sumen 8 horas.
 3. **El total diario se advierte, no se bloquea.** Si los entries de un día no suman 8 horas, la aplicación lo señala visualmente pero permite guardar. Hay días legítimos de más o menos horas.
 4. **Un ticket siempre pertenece a un epic.** No existen tickets huérfanos. Si una importación trae un ticket sin epic asociado, se le asigna el epic `General` del proyecto.
-4.1. **El proyecto destino de una importación se deduce, no se adivina.** La deducción es por ticket: cada uno va al proyecto que nombra el prefijo de marca de su summary, por lo que un lote puede mezclar marcas y cada ticket llega a su proyecto. Para los tickets cuya marca no coincide con ningún proyecto conocido el sistema no elige por su cuenta: se le pide al usuario el destino de ese grupo.
+4.1. **El proyecto destino de una importación se deduce, no se adivina.** La deducción es por ticket, por lo que un lote puede mezclar marcas y cada ticket llega a su proyecto. Se consultan dos fuentes, en orden:
+
+1. El campo **`Brand`** del ticket en Jira, que nombra la marca explícitamente. Es un multiselect, así que puede traer varias.
+2. El **prefijo de marca del summary**, cuando el campo `Brand` viene vacío o nombra una marca desconocida. No todos los proyectos de Jira definen ese campo. Un summary puede apilar prefijos (ej. `WP | ZDNET | …`, donde `WP` es la plataforma): se evalúa cada segmento inicial en orden.
+
+Gana el primer candidato que nombre un proyecto conocido. El campo `Brand` va primero porque lo declara Jira, mientras que el prefijo es solo una convención de escritura que a menudo empieza por la plataforma y no por la marca (`WP | Move Offer Group…`). Los **componentes no se usan para deducir el proyecto**: su significado lo decide cada proyecto de Jira (en uno son la marca, en otro un área funcional como `Demand` o `Platform`), así que no son una fuente fiable. Para los tickets en los que ninguna fuente coincide con un proyecto, el sistema no elige por su cuenta: se le pide al usuario el destino de cada uno de esos tickets, que no tienen por qué compartir proyecto.
 5. **La tarifa se congela al emitir.** La invoice guarda la tarifa que estaba vigente al emitirse; cambiar la tarifa del cliente después no altera invoices ya emitidas.
 6. **Correlativo secuencial.** El número de invoice se asigna automáticamente y no se reutiliza, ni siquiera si una invoice en borrador se elimina.
 7. **Un entry se cobra una sola vez.** Una vez que un entry queda asociado a una invoice emitida, no puede incluirse en otra ni editarse.
@@ -151,9 +157,9 @@ Documento que se le presenta al cliente.
 ### Happy path — importar tickets desde Jira
 
 1. El usuario sube uno o varios archivos XML exportados desde Jira. Los archivos se leen como un solo lote: si un issue aparece en más de un archivo, se importa una sola vez (gana su primera aparición) y la vista previa indica cuántos repetidos se omitieron.
-2. El sistema lo interpreta y **deduce el proyecto de cada ticket** a partir del prefijo de marca de su summary (`CNET | …` → proyecto CNET). Un lote puede mezclar marcas: cada ticket se agrupa bajo su proyecto.
-3. Muestra una vista previa agrupada por proyecto destino: tickets nuevos, tickets ya existentes, epics que se crearían, y las personas asignadas presentes en los archivos. Si hay tickets cuya marca no coincide con ningún proyecto, forman un grupo aparte cuyo destino elige el usuario.
-4. El usuario revisa los grupos, elige proyecto solo para el grupo sin marca reconocida (si existe) y, si quiere, filtra por assignee para importar solo sus tickets.
+2. El sistema lo interpreta y **deduce el proyecto de cada ticket** a partir de su campo `Brand` en Jira y, si no lo trae, del prefijo de marca de su summary (`CNET | …` → proyecto CNET). Un lote puede mezclar marcas: cada ticket se agrupa bajo su proyecto.
+3. Muestra una vista previa agrupada por proyecto destino: tickets nuevos, tickets ya existentes, epics que se crearían, y las personas asignadas presentes en los archivos. Si hay tickets cuya marca no coincide con ningún proyecto, forman un grupo aparte donde el usuario elige el proyecto de cada ticket por separado.
+4. El usuario revisa los grupos, asigna proyecto a cada ticket sin marca reconocida (si los hay) y, si quiere, filtra por assignee para importar solo sus tickets. No se puede confirmar mientras queden tickets sin proyecto.
 5. Confirma. Todos los grupos se escriben en una sola transacción: los tickets nuevos se crean y los existentes se actualizan sin duplicarse.
 
 **Cómo se resuelve el epic.** El export trae dos datos distintos: `<parent>` con la clave del epic (`CNG-1404`) y el custom field de epic link con su nombre (`CNET | Launch Issues`). El sistema usa la clave para identificarlo y el nombre para mostrarlo. Si un epic ya existía solo por nombre, la importación le completa la clave.
