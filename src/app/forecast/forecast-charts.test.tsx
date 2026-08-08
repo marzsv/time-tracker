@@ -14,8 +14,8 @@ import { buildForecastSeries, highlightLeanMonths } from "@/lib/forecast";
 const CHART_WIDTH = 800;
 const CHART_HEIGHT = 300;
 
-/** Amounts, deviation from a typical month, and the cumulative total. */
-const CHART_COUNT = 3;
+/** Monthly amounts and the deviation from a typical month. */
+const CHART_COUNT = 2;
 
 vi.mock("recharts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("recharts")>();
@@ -61,7 +61,7 @@ function renderCharts() {
   );
 }
 
-/** The charts in the order they appear: amounts, deviation, cumulative. */
+/** The charts in the order they appear: amounts first, deviation second. */
 function chartsIn(container: HTMLElement): Element[] {
   return [...container.querySelectorAll(".recharts-wrapper")];
 }
@@ -73,7 +73,7 @@ function columnFills(chart: Element): string[] {
 }
 
 describe("ForecastCharts", () => {
-  test("draws the three charts, a column per month in each of the two bars", () => {
+  test("draws both charts, a column per month in each", () => {
     // Arrange & Act
     const { container } = renderCharts();
 
@@ -82,41 +82,6 @@ describe("ForecastCharts", () => {
     expect(chartsIn(container)).toHaveLength(CHART_COUNT);
     expect(columnFills(levels)).toHaveLength(MONTHS_PER_YEAR);
     expect(columnFills(deviation)).toHaveLength(MONTHS_PER_YEAR);
-  });
-
-  test("plots the cumulative total as a straight-segment area", () => {
-    // Arrange & Act
-    const { container } = renderCharts();
-
-    // Act
-    const cumulative = chartsIn(container)[2];
-    const dots = cumulative.querySelectorAll(".recharts-area-dot");
-    const curve = cumulative.querySelector(".recharts-area-area");
-
-    // Assert: a marker per month, and no curve smoothing between them, so the
-    // slope of each segment is exactly what that month pays.
-    expect(dots).toHaveLength(MONTHS_PER_YEAR);
-    expect(curve?.getAttribute("d")).not.toMatch(/C/);
-  });
-
-  test("ends the cumulative area on the total of the run", () => {
-    // Arrange
-    const expectedTotal = MONTHS.reduce(
-      (total, month) => total + month.expectedCents,
-      0,
-    );
-
-    // Act
-    const { container } = renderCharts();
-    const ticks = [
-      ...chartsIn(container)[2].querySelectorAll(
-        ".recharts-cartesian-axis-tick-value",
-      ),
-    ].map((tick) => tick.textContent);
-
-    // Assert: $62,400 over twelve months, so the axis has to reach $60,000.
-    expect(expectedTotal).toBe(6_240_000);
-    expect(ticks).toContain("$60,000");
   });
 
   test("accents exactly the months that pay below the average", () => {

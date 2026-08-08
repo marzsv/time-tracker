@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  Area,
-  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -40,18 +38,10 @@ const CURSOR_OPACITY = 0.06;
 
 const LEVELS_CHART_HEIGHT = 280;
 const DEVIATION_CHART_HEIGHT = 240;
-const CUMULATIVE_CHART_HEIGHT = 240;
 const BAR_MAX_WIDTH = 24;
 const BAR_RADIUS = 4;
 const AXIS_FONT_SIZE = 11;
 const Y_AXIS_WIDTH = 68;
-
-/** Line and marker specs: 2px stroke, a wash of a fill, ringed dots. */
-const LINE_WIDTH = 2;
-const AREA_FILL_OPACITY = 0.12;
-const DOT_RADIUS = 3;
-const DOT_RING_WIDTH = 2;
-const ACTIVE_DOT_RADIUS = 5;
 
 /**
  * What each column carries, in cents, plus what the tooltip needs to say.
@@ -70,7 +60,6 @@ interface ForecastDatum {
   deviationCents: number;
   shortfallCents: number | null;
   surplusCents: number | null;
-  cumulativeCents: number;
   isLean: boolean;
 }
 
@@ -78,11 +67,8 @@ function buildData(
   months: MonthForecast[],
   averageCents: number,
 ): ForecastDatum[] {
-  let cumulativeCents = 0;
-
   return months.map((month) => {
     const deviationCents = month.expectedCents - averageCents;
-    cumulativeCents += month.expectedCents;
 
     return {
       key: `${month.year}-${month.month}`,
@@ -93,7 +79,6 @@ function buildData(
       deviationCents,
       shortfallCents: deviationCents < 0 ? deviationCents : null,
       surplusCents: deviationCents > 0 ? deviationCents : null,
-      cumulativeCents,
       isLean: month.expectedCents < averageCents,
     };
   });
@@ -321,81 +306,6 @@ export function ForecastCharts({
         </div>
       </figure>
 
-      <figure className="m-0">
-        <figcaption className="mb-3 text-sm opacity-70">
-          Cuánto se habrá acumulado en cada punto del año. Los tramos son rectos
-          a propósito: la pendiente de cada uno es lo que paga ese mes, así que
-          un tramo más plano es un mes flojo.
-        </figcaption>
-
-        <ResponsiveContainer width="100%" height={CUMULATIVE_CHART_HEIGHT}>
-          <AreaChart
-            data={data}
-            margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
-          >
-            <CartesianGrid
-              stroke={INK}
-              strokeOpacity={GRID_OPACITY}
-              vertical={false}
-            />
-            <XAxis
-              dataKey="shortLabel"
-              tick={axisTick}
-              tickLine={false}
-              axisLine={{ stroke: INK, strokeOpacity: BASELINE_OPACITY }}
-            />
-            <YAxis
-              width={Y_AXIS_WIDTH}
-              tick={axisTick}
-              tickLine={false}
-              axisLine={false}
-              tickFormatter={formatAxisCents}
-            />
-            <Tooltip
-              cursor={{ stroke: INK, strokeOpacity: BASELINE_OPACITY }}
-              content={(props: TooltipContentProps) => {
-                const datum = activeDatum(props);
-
-                if (!datum) {
-                  return null;
-                }
-
-                return (
-                  <TooltipCard>
-                    <p className="font-medium">{datum.label}</p>
-                    <p className="mt-0.5 opacity-70">
-                      Acumulado{" "}
-                      {formatCents(datum.cumulativeCents, currency)} ·{" "}
-                      {formatCents(datum.expectedCents, currency)} ese mes
-                    </p>
-                  </TooltipCard>
-                );
-              }}
-            />
-            <Area
-              type="linear"
-              dataKey="cumulativeCents"
-              stroke={ABOVE_AVERAGE_FILL}
-              strokeWidth={LINE_WIDTH}
-              fill={ABOVE_AVERAGE_FILL}
-              fillOpacity={AREA_FILL_OPACITY}
-              dot={{
-                r: DOT_RADIUS,
-                fill: ABOVE_AVERAGE_FILL,
-                stroke: "var(--background)",
-                strokeWidth: DOT_RING_WIDTH,
-              }}
-              activeDot={{
-                r: ACTIVE_DOT_RADIUS,
-                fill: ABOVE_AVERAGE_FILL,
-                stroke: "var(--background)",
-                strokeWidth: DOT_RING_WIDTH,
-              }}
-              isAnimationActive={false}
-            />
-          </AreaChart>
-        </ResponsiveContainer>
-      </figure>
     </div>
   );
 }
