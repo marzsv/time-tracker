@@ -1,0 +1,155 @@
+// Data model for the time tracker.
+// Functional reference: specs/registro_de_horas_e_invoices.md
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// Monetary amounts are stored as integer minor units (cents) and durations as
+// integer minutes. SQLite has no exact decimal type, so integers keep sums and
+// rate multiplications free of floating point drift.
+
+/// Details of whoever issues the invoices. A single row is expected.
+model Issuer {
+  id          String   @id @default(cuid())
+  name        String
+  addressLine String
+  postalCode  String
+  city        String
+  state       String
+  country     String
+  email       String
+  phone       String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// A billed customer. Only one exists in v1, but it is modelled as an entity so
+/// that adding a second one does not require migrating Project and Invoice.
+model Client {
+  id              String    @id @default(cuid())
+  name            String
+  addressLines    String
+  city            String
+  country         String
+  taxId           String    @unique
+  hourlyRateCents Int
+  currency        String    @default("USD")
+  projects        Project[]
+  invoices        Invoice[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+/// A brand or line of work within a client (cnet, zdnet, pcmag, ...).
+model Project {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  name      String
+  code      String   @unique
+  isActive  Boolean  @default(true)
+  epics     Epic[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+}
+
+/// Groups tickets within a project.
+model Epic {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  name      String
+  jiraKey   String?  @unique
+  tickets   Ticket[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([projectId, name])
+  @@index([projectId])
+}
+
+/// A unit of work. Always belongs to an epic.
+/// `source` holds one of the TICKET_SOURCES values; SQLite does not support
+/// Prisma enums, so the allowed set is enforced in the application layer.
+model Ticket {
+  id        String   @id @default(cuid())
+  epicId    String
+  epic      Epic     @relation(fields: [epicId], references: [id], onDelete: Restrict)
+  title     String
+  jiraKey   String?  @unique
+  source    String
+  status    String?
+  issueType String?
+  priority  String?
+  assignee  String?
+  url       String?
+  entries   Entry[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([epicId])
+}
+
+/// A day's work logged against a ticket.
+model Entry {
+  id               String   @id @default(cuid())
+  ticketId         String
+  ticket           Ticket   @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  date             DateTime
+  minutes          Int
+  shortDescription String
+  longDescription  String?
+  invoiceId        String?
+  invoice          Invoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([date])
+  @@index([ticketId])
+  @@index([invoiceId])
+}
+
+/// A document presented to the client, covering one calendar month.
+/// `number` and `sequence` stay null until the invoice is issued.
+/// `status` holds one of the INVOICE_STATUSES values.
+model Invoice {
+  id              String    @id @default(cuid())
+  number          String?   @unique
+  sequence        Int?      @unique
+  clientId        String
+  client          Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  periodYear      Int
+  periodMonth     Int
+  periodStart     DateTime
+  periodEnd       DateTime
+  periodLabel     String
+  purchaseOrder   String?
+  issuedAt        DateTime?
+  hourlyRateCents Int
+  currency        String
+  totalMinutes    Int
+  totalCents      Int
+  status          String
+  entries         Entry[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([clientId, periodYear, periodMonth])
+  @@index([clientId])
+}
+
+/// Monotonic counter backing the invoice correlative. Numbers are never reused,
+/// so deleting a draft does not free its sequence. A single row is expected.
+model InvoiceSequence {
+  id        String   @id @default("singleton")
+  nextValue Int      @default(1)
+  updatedAt DateTime @updatedAt
+}

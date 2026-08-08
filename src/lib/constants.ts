@@ -1,0 +1,70 @@
+/**
+ * Allowed values for Ticket.source. SQLite does not support Prisma enums, so
+ * the valid set lives here and is enforced by the validation schemas.
+ */
+export const TICKET_SOURCES = ["manual", "jira"] as const;
+
+export type TicketSource = (typeof TICKET_SOURCES)[number];
+
+/** Allowed values for Invoice.status. */
+export const INVOICE_STATUSES = ["draft", "issued"] as const;
+
+export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+
+export const MINUTES_PER_HOUR = 60;
+export const HOURS_PER_DAY = 24;
+export const MONTHS_PER_YEAR = 12;
+export const DAYS_PER_WEEK = 7;
+
+/** Weekday indexes as returned by Date.getUTCDay(). Weeks are shown Mon-Sun. */
+export const SUNDAY_INDEX = 0;
+export const MONDAY_INDEX = 1;
+export const SATURDAY_INDEX = 6;
+
+/** Monetary amounts are stored as integer minor units. */
+export const CENTS_PER_UNIT = 100;
+
+/** A full working day, used as the default duration of a new entry. */
+export const HOURS_PER_WORKDAY = 8;
+export const DEFAULT_ENTRY_MINUTES = HOURS_PER_WORKDAY * MINUTES_PER_HOUR;
+
+/** The weekly goal shown by the week KPIs: five full working days. */
+export const WORKDAYS_PER_WEEK = 5;
+export const WEEKLY_GOAL_MINUTES = WORKDAYS_PER_WEEK * DEFAULT_ENTRY_MINUTES;
+
+/** An entry cannot span more time than the day itself. */
+export const MAX_ENTRY_MINUTES = HOURS_PER_DAY * MINUTES_PER_HOUR;
+export const MIN_ENTRY_MINUTES = 1;
+
+/** How many recently used tickets the picker offers before the full list. */
+export const RECENT_TICKETS_LIMIT = 5;
+
+/** Length limits on free text, applied in the interface. */
+export const SHORT_DESCRIPTION_MAX_LENGTH = 200;
+export const TITLE_MAX_LENGTH = 200;
+
+/** Invoice correlative: INV-00010 */
+export const INVOICE_NUMBER_PREFIX = "INV-";
+export const INVOICE_NUMBER_DIGITS = 5;
+
+/** The single row of Issuer and InvoiceSequence is addressed by this id. */
+export const SINGLETON_ID = "singleton";
+
+/** Locale used to render human-facing dates; the interface copy is Spanish. */
+export const UI_DATE_LOCALE = "es";
+
+/** Month labels used to build invoice period labels such as "Mar 2025". */
+export const MONTH_SHORT_LABELS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
