@@ -7,6 +7,7 @@ import {
   EditEntryForm,
   type TicketOption,
 } from "@/app/day/[date]/entry-forms";
+import { MonthBurnupChart } from "@/app/day/[date]/month-burnup-chart";
 import { MonthCalendar } from "@/app/day/[date]/month-calendar";
 import { Badge, Card, EmptyState, PageHeading, StatTile } from "@/components/ui";
 import {
@@ -28,6 +29,7 @@ import { formatHours } from "@/lib/duration";
 import { formatEpicLabel } from "@/lib/epic-label";
 import { buildMonthForecast } from "@/lib/forecast";
 import { formatCents } from "@/lib/money";
+import { buildMonthBurnup } from "@/lib/month-burnup";
 import { prisma } from "@/lib/prisma";
 import { buildWeekSummary } from "@/lib/week-summary";
 import {
@@ -198,6 +200,16 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
       minutes: entry.minutes,
       invoiceStatus: entry.invoice?.status ?? null,
     })),
+  );
+
+  const monthBurnup = buildMonthBurnup(
+    month,
+    monthEntries.map((entry) => ({
+      date: entry.date,
+      minutes: entry.minutes,
+    })),
+    worksWeekends,
+    todayCalendarDate(),
   );
 
   return (
@@ -412,6 +424,13 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
             todayKey={formatCalendarDate(todayCalendarDate())}
             worksWeekends={worksWeekends}
           />
+
+          <Card title="Ritmo del mes">
+            <MonthBurnupChart
+              points={monthBurnup.points}
+              todayDayOfMonth={monthBurnup.todayDayOfMonth}
+            />
+          </Card>
         </div>
       </div>
     </>

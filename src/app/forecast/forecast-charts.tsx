@@ -12,36 +12,37 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import {
+  activeDatum,
+  CHART_AMBER_FILL,
+  CHART_AXIS_TICK,
+  CHART_BAR_MAX_WIDTH,
+  CHART_BAR_RADIUS,
+  CHART_BASELINE_OPACITY,
+  CHART_BLUE_FILL,
+  CHART_CURSOR_OPACITY,
+  CHART_GRAY_FILL,
+  CHART_GRID_OPACITY,
+  CHART_INK,
+  CHART_MONEY_AXIS_WIDTH,
+  ChartLegend,
+  LegendLine,
+  LegendSwatch,
+  TooltipCard,
+} from "@/components/charts";
 import type { MonthForecast } from "@/lib/forecast";
 import { formatCents, formatCentsCompact } from "@/lib/money";
 
 /**
- * Marks, validated against both surfaces this application uses (#ffffff and
- * #0a0a0a): every pair clears the lightness band, the chroma floor, CVD
- * separation (worst adjacent ΔE 23.4 under protanopia), the normal-vision floor
- * and 3:1 contrast in each mode. One set of values serves both themes, so the
- * charts never restate a colour when the system flips.
- *
  * `BELOW_AVERAGE` means the same thing in both charts — a month that pays less
  * than a typical one — so the colour follows the entity rather than the chart.
  */
-const BELOW_AVERAGE_FILL = "#d97706";
-const ABOVE_AVERAGE_FILL = "#0284c7";
-const TYPICAL_FILL = "#8a8a87";
-
-/** Theme ink, so axes and grid follow the light/dark tokens in globals.css. */
-const INK = "var(--foreground)";
-const GRID_OPACITY = 0.12;
-const AXIS_LABEL_OPACITY = 0.6;
-const BASELINE_OPACITY = 0.35;
-const CURSOR_OPACITY = 0.06;
+const BELOW_AVERAGE_FILL = CHART_AMBER_FILL;
+const ABOVE_AVERAGE_FILL = CHART_BLUE_FILL;
+const TYPICAL_FILL = CHART_GRAY_FILL;
 
 const LEVELS_CHART_HEIGHT = 280;
 const DEVIATION_CHART_HEIGHT = 240;
-const BAR_MAX_WIDTH = 24;
-const BAR_RADIUS = 4;
-const AXIS_FONT_SIZE = 11;
-const Y_AXIS_WIDTH = 68;
 
 /**
  * What each column carries, in cents, plus what the tooltip needs to say.
@@ -84,23 +85,6 @@ function buildData(
   });
 }
 
-function TooltipCard({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="rounded-md border border-black/15 bg-background px-3 py-2 text-xs shadow-sm dark:border-white/20">
-      {children}
-    </div>
-  );
-}
-
-/** Reads the row a tooltip is pointing at, or null when it is not over one. */
-function activeDatum(props: TooltipContentProps): ForecastDatum | null {
-  if (!props.active || !props.payload?.length) {
-    return null;
-  }
-
-  return (props.payload[0].payload as ForecastDatum) ?? null;
-}
-
 export function ForecastCharts({
   months,
   averageCents,
@@ -120,12 +104,6 @@ export function ForecastCharts({
   const formatSignedCents = (cents: number) =>
     `${cents > 0 ? "+" : ""}${formatCentsCompact(cents, currency)}`;
 
-  const axisTick = {
-    fill: INK,
-    fillOpacity: AXIS_LABEL_OPACITY,
-    fontSize: AXIS_FONT_SIZE,
-  };
-
   return (
     <div className="flex flex-col gap-8">
       <figure className="m-0">
@@ -137,27 +115,27 @@ export function ForecastCharts({
         <ResponsiveContainer width="100%" height={LEVELS_CHART_HEIGHT}>
           <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid
-              stroke={INK}
-              strokeOpacity={GRID_OPACITY}
+              stroke={CHART_INK}
+              strokeOpacity={CHART_GRID_OPACITY}
               vertical={false}
             />
             <XAxis
               dataKey="shortLabel"
-              tick={axisTick}
+              tick={CHART_AXIS_TICK}
               tickLine={false}
-              axisLine={{ stroke: INK, strokeOpacity: BASELINE_OPACITY }}
+              axisLine={{ stroke: CHART_INK, strokeOpacity: CHART_BASELINE_OPACITY }}
             />
             <YAxis
-              width={Y_AXIS_WIDTH}
-              tick={axisTick}
+              width={CHART_MONEY_AXIS_WIDTH}
+              tick={CHART_AXIS_TICK}
               tickLine={false}
               axisLine={false}
               tickFormatter={formatAxisCents}
             />
             <Tooltip
-              cursor={{ fill: INK, fillOpacity: CURSOR_OPACITY }}
+              cursor={{ fill: CHART_INK, fillOpacity: CHART_CURSOR_OPACITY }}
               content={(props: TooltipContentProps) => {
-                const datum = activeDatum(props);
+                const datum = activeDatum<ForecastDatum>(props);
 
                 if (!datum) {
                   return null;
@@ -176,13 +154,13 @@ export function ForecastCharts({
             />
             <ReferenceLine
               y={averageCents}
-              stroke={INK}
-              strokeOpacity={BASELINE_OPACITY}
+              stroke={CHART_INK}
+              strokeOpacity={CHART_BASELINE_OPACITY}
             />
             <Bar
               dataKey="expectedCents"
-              maxBarSize={BAR_MAX_WIDTH}
-              radius={[BAR_RADIUS, BAR_RADIUS, 0, 0]}
+              maxBarSize={CHART_BAR_MAX_WIDTH}
+              radius={[CHART_BAR_RADIUS, CHART_BAR_RADIUS, 0, 0]}
               isAnimationActive={false}
             >
               {data.map((datum) => (
@@ -195,26 +173,15 @@ export function ForecastCharts({
           </BarChart>
         </ResponsiveContainer>
 
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs opacity-70">
-          <span className="flex items-center gap-1.5">
-            <span
-              className="h-2 w-2 rounded-sm"
-              style={{ backgroundColor: BELOW_AVERAGE_FILL }}
-            />
+        <ChartLegend>
+          <LegendSwatch color={BELOW_AVERAGE_FILL}>
             Bajo el promedio
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span
-              className="h-2 w-2 rounded-sm"
-              style={{ backgroundColor: TYPICAL_FILL }}
-            />
-            Promedio o más
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-px w-4 bg-current opacity-40" />
+          </LegendSwatch>
+          <LegendSwatch color={TYPICAL_FILL}>Promedio o más</LegendSwatch>
+          <LegendLine>
             Promedio {formatCentsCompact(averageCents, currency)}
-          </span>
-        </div>
+          </LegendLine>
+        </ChartLegend>
       </figure>
 
       <figure className="m-0">
@@ -227,27 +194,27 @@ export function ForecastCharts({
         <ResponsiveContainer width="100%" height={DEVIATION_CHART_HEIGHT}>
           <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid
-              stroke={INK}
-              strokeOpacity={GRID_OPACITY}
+              stroke={CHART_INK}
+              strokeOpacity={CHART_GRID_OPACITY}
               vertical={false}
             />
             <XAxis
               dataKey="shortLabel"
-              tick={axisTick}
+              tick={CHART_AXIS_TICK}
               tickLine={false}
               axisLine={false}
             />
             <YAxis
-              width={Y_AXIS_WIDTH}
-              tick={axisTick}
+              width={CHART_MONEY_AXIS_WIDTH}
+              tick={CHART_AXIS_TICK}
               tickLine={false}
               axisLine={false}
               tickFormatter={formatSignedCents}
             />
             <Tooltip
-              cursor={{ fill: INK, fillOpacity: CURSOR_OPACITY }}
+              cursor={{ fill: CHART_INK, fillOpacity: CHART_CURSOR_OPACITY }}
               content={(props: TooltipContentProps) => {
-                const datum = activeDatum(props);
+                const datum = activeDatum<ForecastDatum>(props);
 
                 if (!datum) {
                   return null;
@@ -266,46 +233,35 @@ export function ForecastCharts({
             />
             <ReferenceLine
               y={0}
-              stroke={INK}
-              strokeOpacity={BASELINE_OPACITY}
+              stroke={CHART_INK}
+              strokeOpacity={CHART_BASELINE_OPACITY}
             />
             <Bar
               dataKey="shortfallCents"
               stackId="deviation"
               fill={BELOW_AVERAGE_FILL}
-              maxBarSize={BAR_MAX_WIDTH}
-              radius={[0, 0, BAR_RADIUS, BAR_RADIUS]}
+              maxBarSize={CHART_BAR_MAX_WIDTH}
+              radius={[0, 0, CHART_BAR_RADIUS, CHART_BAR_RADIUS]}
               isAnimationActive={false}
             />
             <Bar
               dataKey="surplusCents"
               stackId="deviation"
               fill={ABOVE_AVERAGE_FILL}
-              maxBarSize={BAR_MAX_WIDTH}
-              radius={[BAR_RADIUS, BAR_RADIUS, 0, 0]}
+              maxBarSize={CHART_BAR_MAX_WIDTH}
+              radius={[CHART_BAR_RADIUS, CHART_BAR_RADIUS, 0, 0]}
               isAnimationActive={false}
             />
           </BarChart>
         </ResponsiveContainer>
 
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs opacity-70">
-          <span className="flex items-center gap-1.5">
-            <span
-              className="h-2 w-2 rounded-sm"
-              style={{ backgroundColor: BELOW_AVERAGE_FILL }}
-            />
+        <ChartLegend>
+          <LegendSwatch color={BELOW_AVERAGE_FILL}>
             Paga menos que un mes promedio
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span
-              className="h-2 w-2 rounded-sm"
-              style={{ backgroundColor: ABOVE_AVERAGE_FILL }}
-            />
-            Paga más
-          </span>
-        </div>
+          </LegendSwatch>
+          <LegendSwatch color={ABOVE_AVERAGE_FILL}>Paga más</LegendSwatch>
+        </ChartLegend>
       </figure>
-
     </div>
   );
 }

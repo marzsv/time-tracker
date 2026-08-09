@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { InvoiceBreakdownChart } from "@/app/invoices/[id]/invoice-breakdown-chart";
 import {
   DeleteDraftButton,
   IssueInvoiceForm,
@@ -9,6 +10,10 @@ import { Badge, Card, EmptyState, PageHeading } from "@/components/ui";
 import { formatCalendarDate } from "@/lib/calendar";
 import { formatHours } from "@/lib/duration";
 import { formatEpicLabel } from "@/lib/epic-label";
+import {
+  buildInvoiceBreakdown,
+  MIN_SLICES_FOR_CHART,
+} from "@/lib/invoice-breakdown";
 import { formatCents } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { isDomainError } from "@/server/errors";
@@ -49,6 +54,15 @@ export default async function InvoiceDetailPage({
   const isVoid = invoice.status === "void";
   const issuer = isIssued ? null : await getIssuer(prisma);
   const isMissingIssuer = !isIssued && issuer === null;
+
+  const breakdown = buildInvoiceBreakdown(
+    invoice.entries.map((entry) => ({
+      minutes: entry.minutes,
+      projectName: entry.ticket.epic.project.name,
+      epicLabel: formatEpicLabel(entry.ticket.epic),
+    })),
+  );
+  const showBreakdown = breakdown.slices.length >= MIN_SLICES_FOR_CHART;
 
   return (
     <>
@@ -101,6 +115,23 @@ export default async function InvoiceDetailPage({
             </div>
           </dl>
         </Card>
+
+        {showBreakdown ? (
+          <Card
+            title={
+              breakdown.dimension === "project"
+                ? "Horas por proyecto"
+                : "Horas por epic"
+            }
+          >
+            <InvoiceBreakdownChart
+              dimension={breakdown.dimension}
+              slices={breakdown.slices}
+              hourlyRateCents={invoice.hourlyRateCents}
+              currency={invoice.currency}
+            />
+          </Card>
+        ) : null}
 
         {isIssued || isVoid ? null : (
           <Card title="Emitir">
