@@ -1,7 +1,11 @@
 import "dotenv/config";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaClient } from "@/generated/prisma/client";
-import { MIN_INVOICE_SEQUENCE, SINGLETON_ID } from "@/lib/constants";
+import {
+  MIN_INVOICE_SEQUENCE,
+  SINGLETON_ID,
+  type TicketSource,
+} from "@/lib/constants";
 
 /** Agreed rate with Coderfull: $30.00 per hour. */
 const HOURLY_RATE_CENTS = 3000;
@@ -34,6 +38,18 @@ function readStartingSequence(): number {
 
 /** Every project gets this epic so manually created tickets always have a home. */
 const DEFAULT_EPIC_NAME = "General";
+
+/**
+ * Catch-all ticket under each project's General epic, for billable work that
+ * has no Jira ticket (meetings, reviews, coordination). Entries carry their
+ * own description, so one bucket per project is enough. Entries must always
+ * point to a ticket — invoicing reaches the client through that chain — so
+ * this bucket is what makes "work without a ticket" loggable at all.
+ */
+const CATCH_ALL_TICKET_TITLE = "General work";
+
+/** The catch-all is app-owned, not imported from Jira. */
+const MANUAL_TICKET_SOURCE: TicketSource = "manual";
 
 const ISSUER = {
   name: "MARIO LEONEL JUAREZ ZUNIGA",
@@ -104,7 +120,7 @@ async function seed(prisma: PrismaClient): Promise<void> {
       create: { ...project, clientId: client.id },
     });
 
-    await prisma.epic.upsert({
+    const epic = await prisma.epic.upsert({
       where: {
         projectId_name: { projectId: stored.id, name: DEFAULT_EPIC_NAME },
       },
@@ -112,7 +128,25 @@ async function seed(prisma: PrismaClient): Promise<void> {
       create: { projectId: stored.id, name: DEFAULT_EPIC_NAME },
     });
 
-    console.log(`project: ${stored.code} (+ epic "${DEFAULT_EPIC_NAME}")`);
+    // No unique constraint covers (epicId, title), so the catch-all ticket
+    // cannot be upserted; a lookup keeps reruns from duplicating it.
+    const existingCatchAll = await prisma.ticket.findFirst({
+      where: { epicId: epic.id, title: CATCH_ALL_TICKET_TITLE },
+    });
+
+    if (!existingCatchAll) {
+      await prisma.ticket.create({
+        data: {
+          epicId: epic.id,
+          title: CATCH_ALL_TICKET_TITLE,
+          source: MANUAL_TICKET_SOURCE,
+        },
+      });
+    }
+
+    console.log(
+      `project: ${stored.code} (+ epic "${DEFAULT_EPIC_NAME}" + ticket "${CATCH_ALL_TICKET_TITLE}")`,
+    );
   }
 
   // The counter must never move backwards: an existing sequence already handed
