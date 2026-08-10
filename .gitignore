@@ -47,3 +47,9 @@ next-env.d.ts
 /dev.db-journal
 /dev.db-wal
 /dev.db-shm
+
+# stray copy Prisma commands create when run from prisma/
+/prisma/dev.db
+/prisma/dev.db-journal
+/prisma/dev.db-wal
+/prisma/dev.db-shm
