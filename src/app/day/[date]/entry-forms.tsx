@@ -13,6 +13,7 @@ import {
   TicketCombobox,
   type TicketOption,
 } from "@/app/day/[date]/ticket-combobox";
+import { CancelEditButton } from "@/components/cancel-edit-button";
 import { TransientNotice } from "@/components/transient-notice";
 import { Button, ErrorMessage, Field, Input } from "@/components/ui";
 import {
@@ -222,12 +223,18 @@ export function EditEntryForm({
     EMPTY_ACTION_STATE,
   );
 
+  // Closing the <details> hides but never unmounts the form, so a canceled
+  // edit would survive in the controlled fields; bumping this key on cancel
+  // remounts them back to the entry's saved values.
+  const [formVersion, setFormVersion] = useState(0);
+
   return (
     <form action={formAction} className="mt-3 flex flex-col gap-3">
       <input type="hidden" name="date" value={date} />
       <input type="hidden" name="entryId" value={entryId} />
 
       <EntryFields
+        key={formVersion}
         tickets={tickets}
         recentTicketIds={recentTicketIds}
         initialTicketId={currentTicketId}
@@ -242,6 +249,9 @@ export function EditEntryForm({
         <Button type="submit" variant="secondary" disabled={pending}>
           {pending ? "Guardando…" : "Guardar cambios"}
         </Button>
+        <CancelEditButton
+          onCancel={() => setFormVersion((version) => version + 1)}
+        />
         <TransientNotice trigger={state.succeeded}>
           Cambios guardados.
         </TransientNotice>

@@ -6,6 +6,7 @@ import {
   deleteTicketAction,
   updateTicketAction,
 } from "@/app/tickets/actions";
+import { CancelEditButton } from "@/components/cancel-edit-button";
 import { TransientNotice } from "@/components/transient-notice";
 import { Button, ErrorMessage, Field, Input, Select } from "@/components/ui";
 import { TITLE_MAX_LENGTH } from "@/lib/constants";
@@ -134,6 +135,7 @@ export function EditTicketForm({
         <Button type="submit" variant="secondary" disabled={pending}>
           {pending ? "Guardando…" : "Guardar cambios"}
         </Button>
+        <CancelEditButton />
         <TransientNotice trigger={state.succeeded}>
           Cambios guardados.
         </TransientNotice>
