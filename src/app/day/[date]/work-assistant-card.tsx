@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
 import { askWorkAssistantAction } from "@/app/day/[date]/ai-actions";
 import { CopyButton } from "@/components/copy-button";
 import { Button, Card, ErrorMessage, Textarea } from "@/components/ui";
@@ -14,12 +20,116 @@ const SUGGESTED_QUESTIONS = [
 ] as const;
 
 /**
+ * Where the conversation survives reloads and day-to-day navigation. Local
+ * storage fits a single-user local app; "Nueva conversación" clears it.
+ */
+const STORAGE_KEY = "time-tracker.work-assistant-conversation";
+
+const EMPTY_CONVERSATION: AssistantExchange[] = [];
+
+// The conversation lives in a tiny external store read through
+// useSyncExternalStore: the server render sees an empty conversation, the
+// browser reads the saved one right after hydration, and every question keeps
+// storage in sync without effects.
+let cachedRaw: string | null = null;
+let cachedConversation: AssistantExchange[] = EMPTY_CONVERSATION;
+
+const conversationListeners = new Set<() => void>();
+
+function safeReadRaw(): string | null {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Parses a saved conversation, tolerating absent or corrupted storage. */
+function parseConversation(raw: string | null): AssistantExchange[] {
+  if (!raw) {
+    return EMPTY_CONVERSATION;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+
+    if (!Array.isArray(parsed)) {
+      return EMPTY_CONVERSATION;
+    }
+
+    return parsed.filter(
+      (item): item is AssistantExchange =>
+        typeof item === "object" &&
+        item !== null &&
+        typeof (item as AssistantExchange).question === "string" &&
+        typeof (item as AssistantExchange).answer === "string",
+    );
+  } catch {
+    return EMPTY_CONVERSATION;
+  }
+}
+
+/**
+ * Snapshot for useSyncExternalStore. The parsed array is cached against the
+ * raw string so the identity stays stable while storage does not change.
+ */
+function readConversation(): AssistantExchange[] {
+  const raw = safeReadRaw();
+
+  if (raw !== cachedRaw) {
+    cachedRaw = raw;
+    cachedConversation = parseConversation(raw);
+  }
+
+  return cachedConversation;
+}
+
+function readServerConversation(): AssistantExchange[] {
+  return EMPTY_CONVERSATION;
+}
+
+function subscribeToConversation(listener: () => void): () => void {
+  conversationListeners.add(listener);
+
+  return () => void conversationListeners.delete(listener);
+}
+
+/**
+ * Replaces the conversation in memory and, best effort, in storage. A browser
+ * with storage disabled or full degrades to in-memory behaviour: the chat
+ * keeps working, it just will not survive a reload.
+ */
+function saveConversation(next: AssistantExchange[]): void {
+  try {
+    if (next.length === 0) {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    }
+  } catch {
+    // Ignored: the conversation simply will not survive a reload.
+  }
+
+  cachedRaw = safeReadRaw();
+  cachedConversation = next;
+
+  for (const listener of conversationListeners) {
+    listener();
+  }
+}
+
+/**
  * A conversation with the AI about the recent work log. Each question is sent
  * with the exchanges already answered, so follow-ups ("¿y la semana anterior?")
- * keep their thread. Read-only: asking never changes any data.
+ * keep their thread. The thread persists across reloads until the user starts
+ * a new conversation. Read-only: asking never changes any data.
  */
 export function WorkAssistantCard() {
-  const [exchanges, setExchanges] = useState<AssistantExchange[]>([]);
+  const exchanges = useSyncExternalStore(
+    subscribeToConversation,
+    readConversation,
+    readServerConversation,
+  );
   const [question, setQuestion] = useState("");
   // The question in flight, shown in the transcript while the answer arrives.
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
@@ -56,8 +166,8 @@ export function WorkAssistantCard() {
       const answer = result.answer;
 
       if (answer) {
-        setExchanges((previous) => [
-          ...previous,
+        saveConversation([
+          ...readConversation(),
           { question: trimmed, answer },
         ]);
       } else {
@@ -69,7 +179,7 @@ export function WorkAssistantCard() {
   }
 
   function resetConversation() {
-    setExchanges([]);
+    saveConversation([]);
     setPendingQuestion(null);
     setError(null);
     setQuestion("");
