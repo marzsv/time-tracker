@@ -9,6 +9,7 @@ import {
 } from "@/app/day/[date]/entry-forms";
 import { MonthBurnupChart } from "@/app/day/[date]/month-burnup-chart";
 import { MonthCalendar } from "@/app/day/[date]/month-calendar";
+import { WorkAssistantCard } from "@/app/day/[date]/work-assistant-card";
 import { CopyButton, CopyOnClick } from "@/components/copy-button";
 import { Badge, Card, EmptyState, PageHeading, StatTile } from "@/components/ui";
 import {
@@ -394,6 +395,8 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
               />
             )}
           </Card>
+
+          <WorkAssistantCard />
         </div>
 
         <div className="flex flex-col gap-6">

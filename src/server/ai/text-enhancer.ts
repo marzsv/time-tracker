@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { extractMessageText } from "@/server/ai/message-text";
 import { DomainError } from "@/server/errors";
 
 export const ENHANCEMENT_MODES = ["formalize", "translate", "both"] as const;
@@ -69,15 +70,6 @@ export const ENHANCER_CONFIG = {
   systemPrompt: SYSTEM_PROMPT,
 } as const;
 
-/** Reads the text blocks of a response, skipping thinking blocks. */
-function extractText(message: Anthropic.Message): string {
-  return message.content
-    .filter((block) => block.type === "text")
-    .map((block) => block.text)
-    .join("\n")
-    .trim();
-}
-
 export class AnthropicTextEnhancer implements TextEnhancer {
   constructor(
     private readonly client: Anthropic,
@@ -138,7 +130,7 @@ export class AnthropicTextEnhancer implements TextEnhancer {
       );
     }
 
-    const rewritten = extractText(message);
+    const rewritten = extractMessageText(message);
 
     if (rewritten === "") {
       throw new DomainError(

@@ -1,5 +1,7 @@
 "use server";
 
+import { todayCalendarDate } from "@/lib/calendar";
+import { prisma } from "@/lib/prisma";
 import { toActionError } from "@/server/action-result";
 import {
   createEntryDraftGenerator,
@@ -10,6 +12,12 @@ import {
   createTextEnhancer,
   type EnhancementMode,
 } from "@/server/ai/text-enhancer";
+import {
+  assistantHistoryStart,
+  createWorkAssistant,
+} from "@/server/ai/work-assistant";
+import { toWorkContextEntry } from "@/server/ai/work-context";
+import { listEntriesForRange } from "@/server/entries";
 
 const MISSING_KEY_ERROR =
   "Falta ANTHROPIC_API_KEY en el archivo .env para usar la mejora con IA.";
@@ -22,6 +30,11 @@ export interface EnhanceResult {
 export interface DraftEntryResult {
   error: string | null;
   draft: EntryDraft | null;
+}
+
+export interface AskAssistantResult {
+  error: string | null;
+  answer: string | null;
 }
 
 /**
@@ -64,5 +77,40 @@ export async function draftEntryAction(
     return { error: null, draft: await generator.draft(text, ticket) };
   } catch (error) {
     return { error: toActionError(error), draft: null };
+  }
+}
+
+/**
+ * Answers a free-form question about the recent work log ("what did I work on
+ * last week?"). Read-only: it sends the last weeks of entries as context and
+ * returns the model's answer, never writing anything.
+ */
+export async function askWorkAssistantAction(
+  question: string,
+): Promise<AskAssistantResult> {
+  const assistant = createWorkAssistant();
+
+  if (!assistant) {
+    return { error: MISSING_KEY_ERROR, answer: null };
+  }
+
+  try {
+    const today = todayCalendarDate();
+    const entries = await listEntriesForRange(
+      prisma,
+      assistantHistoryStart(today),
+      today,
+    );
+
+    return {
+      error: null,
+      answer: await assistant.ask(
+        question,
+        entries.map(toWorkContextEntry),
+        today,
+      ),
+    };
+  } catch (error) {
+    return { error: toActionError(error), answer: null };
   }
 }
