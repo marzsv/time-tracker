@@ -146,6 +146,11 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
   const ticketOptions = toTicketOptions(tickets);
   const isFullDay = totalMinutes === DEFAULT_ENTRY_MINUTES;
 
+  // Once the day holds a full working day of hours, logging more is the
+  // exception, so the add form collapses out of the way. `>=` and not `===`:
+  // an overtime day needs the form even less than an exactly-full one.
+  const dayGoalMet = totalMinutes >= DEFAULT_ENTRY_MINUTES;
+
   // Mid-sentence Spanish keeps weekdays lowercase: "…del jueves, 7 de agosto".
   const friendlyPreviousDay = previousDay
     ? formatFriendlyDate(previousDay.date).charAt(0).toLowerCase() +
@@ -367,6 +372,20 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
                 </Link>
                 .
               </EmptyState>
+            ) : dayGoalMet ? (
+              <details>
+                <summary className="cursor-pointer text-sm opacity-70 transition hover:opacity-100">
+                  El día ya suma {formatHours(totalMinutes)} h — agregar otro
+                  entry
+                </summary>
+                <div className="mt-4">
+                  <AddEntryForm
+                    date={dateParam}
+                    tickets={ticketOptions}
+                    recentTicketIds={recentTicketIds}
+                  />
+                </div>
+              </details>
             ) : (
               <AddEntryForm
                 date={dateParam}
