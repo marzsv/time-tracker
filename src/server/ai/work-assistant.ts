@@ -23,13 +23,21 @@ export interface AssistantOutcome {
   outputTokens: number;
 }
 
+/** One answered question, as the interface resends it with each follow-up. */
+export interface AssistantExchange {
+  question: string;
+  answer: string;
+}
+
 /**
- * Answers free-form questions about the work log. Kept as an interface so the
- * callers do not depend on Anthropic and the tests can pass a stub.
+ * Answers free-form questions about the work log, in a conversation: each call
+ * carries the past exchanges so follow-ups read naturally. Kept as an interface
+ * so the callers do not depend on Anthropic and the tests can pass a stub.
  */
 export interface WorkAssistant {
   ask(
     question: string,
+    history: AssistantExchange[],
     entries: WorkContextEntry[],
     today: Date,
   ): Promise<string>;
@@ -77,6 +85,7 @@ const SYSTEM_PROMPT = [
   "Each entry shows its duration in hours; add durations carefully when asked for totals.",
   "Weeks run Monday to Sunday. Resolve relative ranges such as 'last week' or 'this month' against today's date, which is stated above the log.",
   "If the asked range has no entries, or falls partly outside the window the log covers, say so plainly.",
+  "The conversation may continue with follow-up questions: read them against the earlier exchanges, but the log stays the only source of truth.",
   "Answer in the language the question is written in.",
   "Be concise: a short paragraph or a brief list, with no preamble and no closing offer of more help.",
   "Never use em dashes or double hyphens; use commas, colons, or separate sentences instead.",
@@ -165,6 +174,50 @@ export function buildAssistantPrompt(
   ].join("\n");
 }
 
+/**
+ * How many past exchanges ride along with a follow-up question. Bounds the
+ * prompt so a long conversation cannot grow without limit; older exchanges
+ * fall off the front, the work log itself always stays.
+ */
+export const MAX_HISTORY_EXCHANGES = 20;
+
+/**
+ * Lays the conversation out as alternating turns. The work log rides only in
+ * the opening user turn: repeating it under every question would multiply the
+ * prompt, and keeping that turn byte-identical across calls lets prompt
+ * caching reuse it for the whole conversation.
+ */
+export function buildAssistantMessages(
+  question: string,
+  history: AssistantExchange[],
+  entries: WorkContextEntry[],
+  today: Date,
+): Anthropic.MessageParam[] {
+  const exchanges = history
+    .filter(
+      (exchange) =>
+        exchange.question.trim() !== "" && exchange.answer.trim() !== "",
+    )
+    .slice(-MAX_HISTORY_EXCHANGES);
+
+  const questions = [...exchanges.map((exchange) => exchange.question), question];
+  const messages: Anthropic.MessageParam[] = [];
+
+  questions.forEach((text, index) => {
+    messages.push({
+      role: "user",
+      content:
+        index === 0 ? buildAssistantPrompt(text, entries, today) : text.trim(),
+    });
+
+    if (index < exchanges.length) {
+      messages.push({ role: "assistant", content: exchanges[index].answer });
+    }
+  });
+
+  return messages;
+}
+
 /** The request the assistant sends, for display in the diagnostic script. */
 export const WORK_ASSISTANT_CONFIG = {
   model: MODEL,
@@ -181,10 +234,11 @@ export class AnthropicWorkAssistant implements WorkAssistant {
 
   async ask(
     question: string,
+    history: AssistantExchange[],
     entries: WorkContextEntry[],
     today: Date,
   ): Promise<string> {
-    const outcome = await this.askDetailed(question, entries, today);
+    const outcome = await this.askDetailed(question, history, entries, today);
 
     return outcome.answer;
   }
@@ -192,6 +246,7 @@ export class AnthropicWorkAssistant implements WorkAssistant {
   /** Same call as `ask`, returning the response metadata alongside the answer. */
   async askDetailed(
     question: string,
+    history: AssistantExchange[],
     entries: WorkContextEntry[],
     today: Date,
   ): Promise<AssistantOutcome> {
@@ -212,9 +267,11 @@ export class AnthropicWorkAssistant implements WorkAssistant {
         max_tokens: MAX_TOKENS,
         output_config: { effort: EFFORT },
         system: SYSTEM_PROMPT,
-        messages: [
-          { role: "user", content: buildAssistantPrompt(trimmed, entries, today) },
-        ],
+        // A follow-up resends the whole conversation, log included, verbatim.
+        // Caching up to the newest turn lets the next question reread that
+        // prefix at cache rates instead of paying for the log again.
+        cache_control: { type: "ephemeral" },
+        messages: buildAssistantMessages(trimmed, history, entries, today),
       });
     } catch (error) {
       console.error(error);

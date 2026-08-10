@@ -15,6 +15,7 @@ import {
 import {
   assistantHistoryStart,
   createWorkAssistant,
+  type AssistantExchange,
 } from "@/server/ai/work-assistant";
 import { toWorkContextEntry } from "@/server/ai/work-context";
 import { listEntriesForRange } from "@/server/entries";
@@ -81,12 +82,15 @@ export async function draftEntryAction(
 }
 
 /**
- * Answers a free-form question about the recent work log ("what did I work on
- * last week?"). Read-only: it sends the last weeks of entries as context and
- * returns the model's answer, never writing anything.
+ * Answers a question about the recent work log ("what did I work on last
+ * week?") within a conversation: `history` holds the exchanges already
+ * answered, so follow-ups keep their thread. Read-only: it sends the last
+ * weeks of entries as context and returns the model's answer, never writing
+ * anything.
  */
 export async function askWorkAssistantAction(
   question: string,
+  history: AssistantExchange[],
 ): Promise<AskAssistantResult> {
   const assistant = createWorkAssistant();
 
@@ -106,6 +110,7 @@ export async function askWorkAssistantAction(
       error: null,
       answer: await assistant.ask(
         question,
+        history,
         entries.map(toWorkContextEntry),
         today,
       ),

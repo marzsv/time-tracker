@@ -4,9 +4,12 @@ import {
   AnthropicWorkAssistant,
   ASSISTANT_HISTORY_DAYS,
   assistantHistoryStart,
+  buildAssistantMessages,
   buildAssistantPrompt,
   buildWorkContext,
+  MAX_HISTORY_EXCHANGES,
   WORK_ASSISTANT_CONFIG,
+  type AssistantExchange,
   type WorkContextEntry,
 } from "@/server/ai/work-assistant";
 
@@ -108,6 +111,69 @@ describe("buildAssistantPrompt", () => {
   });
 });
 
+describe("buildAssistantMessages", () => {
+  test("keeps the log only in the opening turn and alternates the roles", () => {
+    // Arrange
+    const history: AssistantExchange[] = [
+      {
+        question: "¿Qué hice la semana pasada?",
+        answer: "Trabajaste 40h en cnet.",
+      },
+    ];
+
+    // Act
+    const messages = buildAssistantMessages(
+      "¿Y cuántas horas fueron por día?",
+      history,
+      [buildEntry()],
+      TODAY,
+    );
+
+    // Assert
+    expect(messages.map((message) => message.role)).toEqual([
+      "user",
+      "assistant",
+      "user",
+    ]);
+    expect(messages[0].content).toContain("Work log:");
+    expect(messages[0].content).toContain("¿Qué hice la semana pasada?");
+    expect(messages[1].content).toBe("Trabajaste 40h en cnet.");
+    expect(messages[2].content).toBe("¿Y cuántas horas fueron por día?");
+  });
+
+  test("drops the oldest exchanges beyond the cap, keeping the log", () => {
+    // Arrange
+    const history: AssistantExchange[] = Array.from(
+      { length: MAX_HISTORY_EXCHANGES + 5 },
+      (_, index) => ({ question: `pregunta ${index}`, answer: `respuesta ${index}` }),
+    );
+
+    // Act
+    const messages = buildAssistantMessages("final", history, [], TODAY);
+
+    // Assert: capped exchanges (question + answer each) plus the new question.
+    expect(messages).toHaveLength(MAX_HISTORY_EXCHANGES * 2 + 1);
+    expect(messages[0].content).toContain("Work log:");
+    expect(messages[0].content).toContain("pregunta 5");
+    expect(messages[messages.length - 1].content).toBe("final");
+  });
+
+  test("ignores an exchange whose answer is blank", () => {
+    // Arrange
+    const history: AssistantExchange[] = [
+      { question: "pregunta fallida", answer: "   " },
+    ];
+
+    // Act
+    const messages = buildAssistantMessages("nueva", history, [], TODAY);
+
+    // Assert
+    expect(messages).toHaveLength(1);
+    expect(messages[0].content).toContain("nueva");
+    expect(messages[0].content).not.toContain("pregunta fallida");
+  });
+});
+
 describe("assistantHistoryStart", () => {
   test("reaches the configured number of days back", () => {
     // Arrange & Act
@@ -131,6 +197,7 @@ describe("AnthropicWorkAssistant", () => {
     // Act
     const answer = await assistant.ask(
       "¿Qué hice la semana pasada?",
+      [],
       [buildEntry()],
       TODAY,
     );
@@ -145,7 +212,7 @@ describe("AnthropicWorkAssistant", () => {
     const assistant = new AnthropicWorkAssistant(buildClient(create));
 
     // Act
-    await assistant.ask("¿Cuántas horas llevo?", [buildEntry()], TODAY);
+    await assistant.ask("¿Cuántas horas llevo?", [], [buildEntry()], TODAY);
 
     // Assert
     const request = create.mock.calls[0][0] as {
@@ -155,13 +222,33 @@ describe("AnthropicWorkAssistant", () => {
     expect(request.messages[0].content).toContain("¿Cuántas horas llevo?");
   });
 
+  test("sends the past exchanges so a follow-up keeps its thread", async () => {
+    // Arrange
+    const create = vi.fn().mockResolvedValue(buildMessage("16h el lunes."));
+    const assistant = new AnthropicWorkAssistant(buildClient(create));
+    const history: AssistantExchange[] = [
+      { question: "¿Qué hice esta semana?", answer: "Trabajaste en cnet." },
+    ];
+
+    // Act
+    await assistant.ask("¿Y el lunes?", history, [buildEntry()], TODAY);
+
+    // Assert
+    const request = create.mock.calls[0][0] as {
+      messages: { role: string; content: string }[];
+    };
+    expect(request.messages).toHaveLength(3);
+    expect(request.messages[1].content).toBe("Trabajaste en cnet.");
+    expect(request.messages[2].content).toBe("¿Y el lunes?");
+  });
+
   test("rejects an empty question without calling the service", async () => {
     // Arrange
     const create = vi.fn();
     const assistant = new AnthropicWorkAssistant(buildClient(create));
 
     // Act & Assert
-    await expect(assistant.ask("   ", [], TODAY)).rejects.toMatchObject({
+    await expect(assistant.ask("   ", [], [], TODAY)).rejects.toMatchObject({
       code: "AI_REQUEST_FAILED",
     });
     expect(create).not.toHaveBeenCalled();
@@ -173,7 +260,7 @@ describe("AnthropicWorkAssistant", () => {
     const assistant = new AnthropicWorkAssistant(buildClient(create));
 
     // Act & Assert
-    await expect(assistant.ask("pregunta", [], TODAY)).rejects.toMatchObject({
+    await expect(assistant.ask("pregunta", [], [], TODAY)).rejects.toMatchObject({
       code: "AI_REQUEST_FAILED",
     });
   });
@@ -184,7 +271,7 @@ describe("AnthropicWorkAssistant", () => {
     const assistant = new AnthropicWorkAssistant(buildClient(create));
 
     // Act & Assert
-    await expect(assistant.ask("pregunta", [], TODAY)).rejects.toMatchObject({
+    await expect(assistant.ask("pregunta", [], [], TODAY)).rejects.toMatchObject({
       code: "AI_REQUEST_FAILED",
     });
   });
@@ -197,7 +284,7 @@ describe("AnthropicWorkAssistant", () => {
     const assistant = new AnthropicWorkAssistant(buildClient(create));
 
     // Act & Assert
-    await expect(assistant.ask("pregunta", [], TODAY)).rejects.toMatchObject({
+    await expect(assistant.ask("pregunta", [], [], TODAY)).rejects.toMatchObject({
       code: "AI_REQUEST_FAILED",
     });
   });
@@ -208,7 +295,7 @@ describe("AnthropicWorkAssistant", () => {
     const assistant = new AnthropicWorkAssistant(buildClient(create));
 
     // Act & Assert
-    await expect(assistant.ask("pregunta", [], TODAY)).rejects.toMatchObject({
+    await expect(assistant.ask("pregunta", [], [], TODAY)).rejects.toMatchObject({
       code: "AI_REQUEST_FAILED",
     });
   });
@@ -219,7 +306,7 @@ describe("AnthropicWorkAssistant", () => {
     const assistant = new AnthropicWorkAssistant(buildClient(create));
 
     // Act
-    await assistant.ask("pregunta", [], TODAY);
+    await assistant.ask("pregunta", [], [], TODAY);
 
     // Assert
     const request = create.mock.calls[0][0] as {
@@ -239,6 +326,9 @@ describe("AnthropicWorkAssistant", () => {
     expect(WORK_ASSISTANT_CONFIG.systemPrompt).toContain("never invent");
     expect(WORK_ASSISTANT_CONFIG.systemPrompt).toContain(
       "Answer in the language the question is written in",
+    );
+    expect(WORK_ASSISTANT_CONFIG.systemPrompt).toContain(
+      "follow-up questions",
     );
   });
 });

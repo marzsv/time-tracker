@@ -149,7 +149,7 @@ async function runAskCheck(client: Anthropic, question: string): Promise<void> {
 
   const assistant = new AnthropicWorkAssistant(client);
   const startedAt = Date.now();
-  const outcome = await assistant.askDetailed(question, entries, today);
+  const outcome = await assistant.askDetailed(question, [], entries, today);
   const elapsedMs = Date.now() - startedAt;
 
   separator("RESPUESTA");

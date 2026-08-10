@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { askWorkAssistantAction } from "@/app/day/[date]/ai-actions";
 import { CopyButton } from "@/components/copy-button";
 import { Button, Card, ErrorMessage, Textarea } from "@/components/ui";
+import type { AssistantExchange } from "@/server/ai/work-assistant";
 
 /** Shortcuts for the questions the assistant exists to answer. */
 const SUGGESTED_QUESTIONS = [
@@ -13,16 +14,27 @@ const SUGGESTED_QUESTIONS = [
 ] as const;
 
 /**
- * Free-form questions about the recent work log, answered by the AI with the
- * last weeks of entries as context. Read-only: asking never changes any data.
+ * A conversation with the AI about the recent work log. Each question is sent
+ * with the exchanges already answered, so follow-ups ("¿y la semana anterior?")
+ * keep their thread. Read-only: asking never changes any data.
  */
 export function WorkAssistantCard() {
+  const [exchanges, setExchanges] = useState<AssistantExchange[]>([]);
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState<string | null>(null);
-  // The question the visible answer belongs to, since `question` keeps editing.
-  const [answeredQuestion, setAnsweredQuestion] = useState<string | null>(null);
+  // The question in flight, shown in the transcript while the answer arrives.
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const transcriptRef = useRef<HTMLDivElement>(null);
+
+  // A chat is read from the bottom: the newest turn always scrolls into view.
+  useEffect(() => {
+    const transcript = transcriptRef.current;
+
+    if (transcript) {
+      transcript.scrollTop = transcript.scrollHeight;
+    }
+  }, [exchanges, pendingQuestion]);
 
   function ask(text: string) {
     const trimmed = text.trim();
@@ -31,16 +43,100 @@ export function WorkAssistantCard() {
       return;
     }
 
+    // The input empties on send, as in any chat: the question is already
+    // visible in the transcript while the answer is on its way.
+    setPendingQuestion(trimmed);
+    setQuestion("");
+
     startTransition(async () => {
-      const result = await askWorkAssistantAction(trimmed);
+      const result = await askWorkAssistantAction(trimmed, exchanges);
+      setPendingQuestion(null);
       setError(result.error);
-      setAnswer(result.answer);
-      setAnsweredQuestion(result.answer ? trimmed : null);
+
+      const answer = result.answer;
+
+      if (answer) {
+        setExchanges((previous) => [
+          ...previous,
+          { question: trimmed, answer },
+        ]);
+      } else {
+        // A failed question returns to the input so retrying is one click,
+        // unless the user already started typing something else meanwhile.
+        setQuestion((current) => (current === "" ? trimmed : current));
+      }
     });
   }
 
+  function resetConversation() {
+    setExchanges([]);
+    setPendingQuestion(null);
+    setError(null);
+    setQuestion("");
+  }
+
+  const hasConversation = exchanges.length > 0 || pendingQuestion !== null;
+
   return (
-    <Card title="Pregúntale a la IA sobre tu trabajo">
+    <Card
+      title="Pregúntale a la IA sobre tu trabajo"
+      actions={
+        exchanges.length > 0 ? (
+          <button
+            type="button"
+            onClick={resetConversation}
+            disabled={pending}
+            className="text-xs opacity-70 transition hover:opacity-100 disabled:opacity-40"
+          >
+            Nueva conversación
+          </button>
+        ) : undefined
+      }
+    >
+      {hasConversation ? (
+        <div
+          ref={transcriptRef}
+          className="mb-3 flex max-h-96 flex-col gap-3 overflow-y-auto pr-1"
+        >
+          {exchanges.map((exchange, index) => (
+            <div key={index} className="flex flex-col gap-2">
+              <p className="max-w-[85%] self-end rounded-lg bg-black/8 px-3 py-2 text-sm dark:bg-white/15">
+                {exchange.question}
+              </p>
+              <div className="max-w-[85%] self-start rounded-lg border border-black/15 p-3 dark:border-white/20">
+                <p className="whitespace-pre-wrap text-sm">{exchange.answer}</p>
+                <div className="mt-1 flex justify-end">
+                  <CopyButton text={exchange.answer} />
+                </div>
+              </div>
+            </div>
+          ))}
+
+          {pendingQuestion ? (
+            <div className="flex flex-col gap-2">
+              <p className="max-w-[85%] self-end rounded-lg bg-black/8 px-3 py-2 text-sm dark:bg-white/15">
+                {pendingQuestion}
+              </p>
+              <p className="self-start text-sm opacity-60">Pensando…</p>
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <div className="mb-3 flex flex-wrap gap-2">
+          {SUGGESTED_QUESTIONS.map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              disabled={pending}
+              onClick={() => ask(suggestion)}
+              className="rounded-full border border-black/15 px-2.5 py-1 text-xs transition hover:bg-black/5 disabled:opacity-40 dark:border-white/20 dark:hover:bg-white/10"
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
+      )}
+
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -48,23 +144,6 @@ export function WorkAssistantCard() {
         }}
         className="flex flex-col gap-3"
       >
-        <div className="flex flex-wrap gap-2">
-          {SUGGESTED_QUESTIONS.map((suggestion) => (
-            <button
-              key={suggestion}
-              type="button"
-              disabled={pending}
-              onClick={() => {
-                setQuestion(suggestion);
-                ask(suggestion);
-              }}
-              className="rounded-full border border-black/15 px-2.5 py-1 text-xs transition hover:bg-black/5 disabled:opacity-40 dark:border-white/20 dark:hover:bg-white/10"
-            >
-              {suggestion}
-            </button>
-          ))}
-        </div>
-
         <Textarea
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
@@ -76,7 +155,11 @@ export function WorkAssistantCard() {
             }
           }}
           rows={2}
-          placeholder="Ej. ¿Qué hice del 1 al 15 de julio? · ¿A qué tickets les dediqué más horas?"
+          placeholder={
+            hasConversation
+              ? "Haz una pregunta de seguimiento…"
+              : "Ej. ¿Qué hice del 1 al 15 de julio? · ¿A qué tickets les dediqué más horas?"
+          }
           aria-label="Pregunta sobre tu trabajo"
         />
 
@@ -91,16 +174,6 @@ export function WorkAssistantCard() {
 
         <ErrorMessage>{error}</ErrorMessage>
       </form>
-
-      {answer ? (
-        <div className="mt-3 flex flex-col gap-2 rounded-md border border-black/15 p-3 dark:border-white/20">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-xs font-medium opacity-70">{answeredQuestion}</p>
-            <CopyButton text={answer} />
-          </div>
-          <p className="whitespace-pre-wrap text-sm">{answer}</p>
-        </div>
-      ) : null}
     </Card>
   );
 }
