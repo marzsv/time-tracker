@@ -11,6 +11,8 @@ export interface TicketOption {
   label: string;
   /** Ticket title, used to pre-fill the description. */
   title: string;
+  /** Jira key ("CNG-1683") or null for manual tickets; opens the one-liner. */
+  jiraKey: string | null;
 }
 
 /** Keeps the dropdown readable after a large Jira import. */

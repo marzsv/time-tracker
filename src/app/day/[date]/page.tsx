@@ -9,6 +9,7 @@ import {
 } from "@/app/day/[date]/entry-forms";
 import { MonthBurnupChart } from "@/app/day/[date]/month-burnup-chart";
 import { MonthCalendar } from "@/app/day/[date]/month-calendar";
+import { CopyButton } from "@/components/copy-button";
 import { Badge, Card, EmptyState, PageHeading, StatTile } from "@/components/ui";
 import {
   formatCalendarDate,
@@ -100,6 +101,7 @@ function toTicketOptions(
       ? `${ticket.jiraKey} · ${ticket.title}`
       : ticket.title,
     title: ticket.title,
+    jiraKey: ticket.jiraKey,
   }));
 }
 
@@ -300,9 +302,12 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
                     <li key={entry.id} className="py-3">
                       <div className="flex items-start justify-between gap-4">
                         <div className="min-w-0">
-                          <p className="text-sm font-medium">
-                            {entry.shortDescription}
-                          </p>
+                          <div className="flex items-start gap-2">
+                            <p className="text-sm font-medium">
+                              {entry.shortDescription}
+                            </p>
+                            <CopyButton text={entry.shortDescription} />
+                          </div>
                           <p className="mt-0.5 text-xs opacity-70">
                             {entry.ticket.epic.project.name} ·{" "}
                             {formatEpicLabel(entry.ticket.epic)} ·{" "}

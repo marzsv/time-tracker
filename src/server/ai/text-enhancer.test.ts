@@ -1,6 +1,10 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, test, vi } from "vitest";
-import { AnthropicTextEnhancer } from "@/server/ai/text-enhancer";
+import {
+  AnthropicTextEnhancer,
+  buildEnhancementPrompt,
+  ENHANCER_CONFIG,
+} from "@/server/ai/text-enhancer";
 
 /** Minimal stand-in for the parts of the SDK the enhancer touches. */
 function buildClient(
@@ -142,6 +146,18 @@ describe("AnthropicTextEnhancer", () => {
       inputTokens: 120,
       outputTokens: 45,
     });
+  });
+
+  test("instructs the model to write US English without em dashes", () => {
+    // Arrange & Act & Assert: the wording is a prompt contract, so dropping
+    // it in a future prompt edit fails loudly here.
+    expect(ENHANCER_CONFIG.systemPrompt).toContain(
+      "Never use em dashes or double hyphens",
+    );
+    expect(buildEnhancementPrompt("texto", "translate")).toContain(
+      "US English",
+    );
+    expect(buildEnhancementPrompt("texto", "both")).toContain("US English");
   });
 
   test("rejects an empty input without calling the service", async () => {

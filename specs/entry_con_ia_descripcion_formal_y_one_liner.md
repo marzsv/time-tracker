@@ -1,0 +1,77 @@
+# Entry con IA: descripción formal y one-liner copiable
+
+## Descripción
+
+Al agregar (o editar) un entry, el usuario puede escribir una nota vaga de lo
+que estuvo haciendo y pedirle a la IA que genere, en una sola llamada:
+
+1. **Una descripción formal** en inglés (1–3 oraciones), destinada a la
+   "Descripción ampliada" del entry.
+2. **Un one-liner** en inglés (una sola oración, ≤ 200 caracteres), destinado a
+   la "Descripción breve" del entry y pensado para pegarse tal cual en el
+   sistema de time-tracking que revisa el empleador para hacer los pagos.
+   Cuando el ticket seleccionado tiene clave Jira, el one-liner **siempre**
+   abre con `CLAVE: ` (p. ej. `CNG-1683: …`): el prefijo lo antepone el código,
+   no el modelo, así que el formato está garantizado. El título del ticket se
+   envía al modelo para que la oración sea específica y no vaga; en tickets
+   manuales sin clave no se antepone nada.
+
+El one-liner siempre ofrece un botón **Copiar** al portapapeles: en la tarjeta
+de sugerencia antes de guardar, y junto a cada entry ya guardado en la lista
+del día.
+
+## Historia de usuario
+
+> Como consultor que registra sus horas, quiero escribir una nota rápida de lo
+> que hice y obtener una versión formal y un one-liner listos, para no redactar
+> dos veces lo mismo y poder pegar el one-liner en el sistema de mi empleador.
+
+## Flujo
+
+1. El usuario selecciona el ticket y escribe una nota vaga en la "Descripción
+   ampliada" (o en la breve, si prefiere una sola línea).
+2. Pulsa **✦ Generar descripción formal + one-liner**. La clave y el título
+   del ticket seleccionado se envían al modelo como contexto; al volver la
+   respuesta, el código antepone la clave al one-liner (quitándola primero si
+   el modelo la incluyó, para no duplicarla).
+3. Se muestra una tarjeta con ambos textos:
+   - La descripción formal.
+   - El one-liner con su botón **Copiar** (confirma con "Copiado ✓").
+4. **Usar en el entry** vuelca el one-liner en la descripción breve y la formal
+   en la ampliada; **Descartar** cierra la tarjeta sin tocar nada.
+5. Tras guardar, cada entry de la lista del día muestra **Copiar** junto a su
+   descripción breve, para recuperar el one-liner en cualquier momento.
+
+## Reglas
+
+- Toda salida de la IA (borrador y "Mejorar con IA" por campo) va en inglés
+  estadounidense y sin guiones dobles (em dashes ni `--`); se puntúa con comas,
+  dos puntos u oraciones separadas.
+- La IA nunca escribe en la base de datos: solo propone; el usuario decide.
+- Se preservan identificadores técnicos y referencias a tickets tal cual; el
+  modelo no inventa trabajo no descrito y evita frases vagas ("various fixes",
+  "made improvements").
+- El one-liner (ya con la clave antepuesta) se recorta en el último espacio
+  dentro del límite de 200 caracteres de la descripción breve si se excede.
+- Sin `ANTHROPIC_API_KEY` la función degrada con un mensaje claro; el resto del
+  formulario sigue funcionando.
+
+## Caminos tristes
+
+- **Fallo de red / API**: se muestra "No se pudo contactar al servicio de IA" y
+  el texto original queda intacto.
+- **Respuesta rechazada (refusal)**: "El modelo declinó redactar este texto."
+- **Respuesta truncada (max_tokens)**: se trata como error; nunca se muestra
+  medio borrador como si estuviera terminado.
+- **Respuesta vacía**: se trata como error.
+- **Sin texto fuente**: el botón de generar permanece deshabilitado.
+
+## Pruebas
+
+- Unitarias del generador (`src/server/ai/entry-draft.test.ts`): borrador
+  correcto, contexto del ticket, recorte del one-liner, entradas vacías y los
+  cuatro caminos tristes.
+- De componente (`entry-draft-assistant.test.tsx`): render de ambos textos,
+  aplicar al formulario, copiar al portapapeles, error visible y botón
+  deshabilitado sin fuente.
+- Manual contra el API real: `npm run ai:check -- "texto vago" draft`.

@@ -8,6 +8,7 @@ import {
   updateEntryAction,
 } from "@/app/day/[date]/actions";
 import { DescriptionField } from "@/app/day/[date]/description-field";
+import { EntryDraftAssistant } from "@/app/day/[date]/entry-draft-assistant";
 import {
   TicketCombobox,
   type TicketOption,
@@ -92,6 +93,13 @@ function EntryFields({
     }
   }
 
+  const selectedTicket = tickets.find((candidate) => candidate.id === ticketId);
+
+  // The rough note usually goes in the long field; the short one is the
+  // fallback so the assistant also works from a one-line note.
+  const draftSource =
+    longDescription.trim() !== "" ? longDescription : shortDescription;
+
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
@@ -121,10 +129,23 @@ function EntryFields({
       <DescriptionField
         name="longDescription"
         label="Descripción ampliada"
-        hint="Opcional"
+        hint="Opcional. Escribe aquí una nota rápida de lo que hiciste y genera ambas versiones con IA."
         value={longDescription}
         onValueChange={setLongDescription}
         multiline
+      />
+
+      <EntryDraftAssistant
+        sourceText={draftSource}
+        ticket={
+          selectedTicket
+            ? { key: selectedTicket.jiraKey, title: selectedTicket.title }
+            : null
+        }
+        onApply={(draft) => {
+          setShortDescription(draft.oneLiner);
+          setLongDescription(draft.formalDescription);
+        }}
       />
     </>
   );

@@ -1,48 +1,90 @@
 /**
- * One-shot check of the AI rewrite against the real Anthropic API.
+ * One-shot check of the AI features against the real Anthropic API.
  *
- * It exercises the exact same class the application uses, so a green run here
- * means the feature works end to end on the server side — not a stub of it.
+ * It exercises the exact same classes the application uses, so a green run
+ * here means the feature works end to end on the server side — not a stub.
  *
  * Usage:
  *   ANTHROPIC_API_KEY=sk-ant-... npm run ai:check
  *   ANTHROPIC_API_KEY=sk-ant-... npm run ai:check -- "arreglé el checkout" both
+ *   ANTHROPIC_API_KEY=sk-ant-... npm run ai:check -- "arreglé el checkout" draft "CNG-42 · Checkout"
  *
+ * The third argument (draft mode only) is the ticket the one-liner references.
  * The key is read from the environment and never printed.
  */
 import "dotenv/config";
 import Anthropic from "@anthropic-ai/sdk";
 import {
+  AnthropicEntryDraftGenerator,
+  buildEntryDraftPrompt,
+  ENTRY_DRAFT_CONFIG,
+  type TicketRef,
+} from "@/server/ai/entry-draft";
+import {
   AnthropicTextEnhancer,
   buildEnhancementPrompt,
   ENHANCEMENT_MODES,
   ENHANCER_CONFIG,
-  type EnhancementMode,
 } from "@/server/ai/text-enhancer";
 import { isDomainError } from "@/server/errors";
 
 const DEFAULT_TEXT =
   "arreglé el bug del post_author en cnet, ahora la metadata de parsely usa el autor correcto";
 
-const DEFAULT_MODE: EnhancementMode = "both";
+const DEFAULT_MODE: CheckMode = "both";
 
 const EXIT_FAILURE = 1;
 
-function isEnhancementMode(value: string): value is EnhancementMode {
-  return (ENHANCEMENT_MODES as readonly string[]).includes(value);
+/** The rewrite modes plus the entry draft (formal + one-liner) check. */
+const CHECK_MODES = [...ENHANCEMENT_MODES, "draft"] as const;
+
+type CheckMode = (typeof CHECK_MODES)[number];
+
+function isCheckMode(value: string): value is CheckMode {
+  return (CHECK_MODES as readonly string[]).includes(value);
 }
 
-function readArguments(): { text: string; mode: EnhancementMode } {
-  const [rawText, rawMode] = process.argv.slice(2);
+/** How the ticket picker separates the Jira key from the title in its label. */
+const TICKET_LABEL_SEPARATOR = " · ";
+
+const JIRA_KEY_PATTERN = /^[A-Z][A-Z0-9]*-\d+$/;
+
+/** Reads "CNG-42 · Checkout" as key + title, and a plain title as title only. */
+function parseTicketLabel(label: string | undefined): TicketRef | null {
+  const trimmed = label?.trim();
+
+  if (!trimmed) {
+    return null;
+  }
+
+  const [head, ...rest] = trimmed.split(TICKET_LABEL_SEPARATOR);
+
+  if (rest.length > 0 && JIRA_KEY_PATTERN.test(head.trim())) {
+    return { key: head.trim(), title: rest.join(TICKET_LABEL_SEPARATOR).trim() };
+  }
+
+  return { key: null, title: trimmed };
+}
+
+function readArguments(): {
+  text: string;
+  mode: CheckMode;
+  ticket: TicketRef | null;
+} {
+  const [rawText, rawMode, rawTicket] = process.argv.slice(2);
   const mode = rawMode ?? DEFAULT_MODE;
 
-  if (!isEnhancementMode(mode)) {
+  if (!isCheckMode(mode)) {
     throw new Error(
-      `Modo inválido: "${mode}". Opciones: ${ENHANCEMENT_MODES.join(", ")}`,
+      `Modo inválido: "${mode}". Opciones: ${CHECK_MODES.join(", ")}`,
     );
   }
 
-  return { text: rawText?.trim() || DEFAULT_TEXT, mode };
+  return {
+    text: rawText?.trim() || DEFAULT_TEXT,
+    mode,
+    ticket: parseTicketLabel(rawTicket),
+  };
 }
 
 function separator(title: string): void {
@@ -68,21 +110,45 @@ async function main(): Promise<void> {
     return;
   }
 
-  const { text, mode } = readArguments();
+  const { text, mode, ticket } = readArguments();
+  const config = mode === "draft" ? ENTRY_DRAFT_CONFIG : ENHANCER_CONFIG;
 
   separator("PETICIÓN");
-  console.log(`model       : ${ENHANCER_CONFIG.model}`);
-  console.log(`max_tokens  : ${ENHANCER_CONFIG.maxTokens}`);
-  console.log(`effort      : ${ENHANCER_CONFIG.effort}`);
+  console.log(`model       : ${config.model}`);
+  console.log(`max_tokens  : ${config.maxTokens}`);
+  console.log(`effort      : ${config.effort}`);
   console.log(`thinking    : por defecto (adaptativo en Opus 5)`);
   console.log(`modo        : ${mode}`);
-  console.log(`\nsystem:\n${ENHANCER_CONFIG.systemPrompt}`);
-  console.log(`\nuser:\n${buildEnhancementPrompt(text, mode)}`);
+  console.log(`\nsystem:\n${config.systemPrompt}`);
+  console.log(
+    `\nuser:\n${
+      mode === "draft"
+        ? buildEntryDraftPrompt(text, ticket)
+        : buildEnhancementPrompt(text, mode)
+    }`,
+  );
 
-  const enhancer = new AnthropicTextEnhancer(new Anthropic({ apiKey }));
+  const client = new Anthropic({ apiKey });
   const startedAt = Date.now();
 
   try {
+    if (mode === "draft") {
+      const generator = new AnthropicEntryDraftGenerator(client);
+      const draft = await generator.draft(text, ticket);
+      const elapsedMs = Date.now() - startedAt;
+
+      separator("RESPUESTA");
+      console.log(`formalDescription:\n${draft.formalDescription}`);
+      console.log(`\noneLiner (${draft.oneLiner.length} caracteres):\n${draft.oneLiner}`);
+
+      separator("DIAGNÓSTICO");
+      console.log(`latencia      : ${elapsedMs} ms`);
+      console.log("\n✅ La llamada real funcionó.");
+
+      return;
+    }
+
+    const enhancer = new AnthropicTextEnhancer(client);
     const outcome = await enhancer.enhanceDetailed(text, mode);
     const elapsedMs = Date.now() - startedAt;
 

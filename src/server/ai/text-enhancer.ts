@@ -41,12 +41,13 @@ const INSTRUCTIONS: Record<EnhancementMode, string> = {
   formalize:
     "Rewrite the text in a more formal, professional register suitable for a client-facing work log. Keep the original language.",
   translate:
-    "Translate the text into English. Keep the meaning and the level of detail intact.",
-  both: "Translate the text into English and rewrite it in a formal, professional register suitable for a client-facing work log.",
+    "Translate the text into US English (American spelling). Keep the meaning and the level of detail intact.",
+  both: "Translate the text into US English (American spelling) and rewrite it in a formal, professional register suitable for a client-facing work log.",
 };
 
 const SYSTEM_PROMPT = [
   "You rewrite short work-log descriptions written by a software consultant.",
+  "Never use em dashes or double hyphens; use commas, colons, or separate sentences instead.",
   "Preserve every technical detail, identifier and ticket reference exactly as written.",
   "Do not invent work that is not described, and do not add commentary.",
   "Reply with the rewritten text only, on a single paragraph, with no preamble, quotes or labels.",
