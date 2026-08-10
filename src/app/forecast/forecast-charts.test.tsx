@@ -145,7 +145,9 @@ describe("ForecastCharts", () => {
     renderCharts();
 
     // Assert
-    expect(screen.getByText(/Promedio \$5,200/)).toBeInTheDocument();
+    // The amount lives in its own span (the money-blur wrapper), so the
+    // legend line is matched by its label and checked as a whole.
+    expect(screen.getByText("Promedio")).toHaveTextContent("Promedio $5,200");
   });
 
   test("renders nothing at all for an empty run", () => {

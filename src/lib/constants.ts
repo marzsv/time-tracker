@@ -70,6 +70,13 @@ export const MIN_INVOICE_SEQUENCE = 1;
 /** The single row of Issuer and InvoiceSequence is addressed by this id. */
 export const SINGLETON_ID = "singleton";
 
+/**
+ * localStorage key remembering that monetary amounts are blurred. Read by an
+ * inline script in the root layout before first paint, so a reload never
+ * flashes the amounts; owned by the header eye toggle afterwards.
+ */
+export const MONEY_VISIBILITY_STORAGE_KEY = "time-tracker.hide-money";
+
 /** Locale used to render human-facing dates; the interface copy is Spanish. */
 export const UI_DATE_LOCALE = "es";
 

@@ -24,3 +24,18 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
+
+/*
+ * Monetary figures wear .money-amount; the eye toggle in the header sets
+ * data-hide-money on <html> and every amount blurs out, chart axis ticks
+ * included. The em unit scales the blur with the type size, so a headline
+ * number and an 11px tick are equally unreadable.
+ */
+.money-amount {
+  transition: filter 0.2s ease;
+}
+
+html[data-hide-money] .money-amount {
+  filter: blur(0.35em);
+  user-select: none;
+}

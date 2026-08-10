@@ -144,6 +144,15 @@ export function EmptyState({ children }: { children: ReactNode }) {
   return <p className="py-8 text-center text-sm opacity-60">{children}</p>;
 }
 
+/**
+ * Marks a monetary figure so the eye toggle in the header can blur it. Every
+ * amount the interface prints goes through this wrapper; the invoice PDF is
+ * exempt because it is the document itself.
+ */
+export function MoneyAmount({ children }: { children: ReactNode }) {
+  return <span className="money-amount">{children}</span>;
+}
+
 const FULL_PROGRESS = 1;
 const PERCENT_SCALE = 100;
 
@@ -151,7 +160,8 @@ const PERCENT_SCALE = 100;
  * A headline number for KPI rows: label above, value large, optional support
  * text below (e.g. the goal it is measured against) and an optional meter
  * showing a 0-1 ratio against that goal. With `href` the whole tile links to
- * the page where that number can be acted on.
+ * the page where that number can be acted on, and wears a corner arrow so it
+ * reads as a link before any hover.
  */
 export function StatTile({
   label,
@@ -161,14 +171,21 @@ export function StatTile({
   href,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   support?: string;
   progress?: number;
   href?: string;
 }) {
   const body = (
     <>
-      <p className="text-xs opacity-70">{label}</p>
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xs opacity-70">{label}</p>
+        {href ? (
+          <span aria-hidden className="text-xs opacity-40">
+            →
+          </span>
+        ) : null}
+      </div>
       <p className="mt-1 text-2xl font-semibold tracking-tight">{value}</p>
       {support ? <p className="mt-0.5 text-xs opacity-60">{support}</p> : null}
       {progress === undefined ? null : (

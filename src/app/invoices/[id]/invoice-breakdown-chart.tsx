@@ -22,6 +22,7 @@ import {
   CHART_INK,
   TooltipCard,
 } from "@/components/charts";
+import { MoneyAmount } from "@/components/ui";
 import { formatHours } from "@/lib/duration";
 import {
   type BreakdownDimension,
@@ -117,10 +118,12 @@ export function InvoiceBreakdownChart({
                   <p className="font-medium">{datum.name}</p>
                   <p className="mt-0.5 opacity-70">
                     {formatHours(datum.minutes)} h ·{" "}
-                    {formatCents(
-                      calculateAmountCents(datum.minutes, hourlyRateCents),
-                      currency,
-                    )}{" "}
+                    <MoneyAmount>
+                      {formatCents(
+                        calculateAmountCents(datum.minutes, hourlyRateCents),
+                        currency,
+                      )}
+                    </MoneyAmount>{" "}
                     · {Math.round(datum.share * PERCENT_SCALE)}%
                   </p>
                 </TooltipCard>

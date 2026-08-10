@@ -41,6 +41,15 @@ export const CHART_AXIS_TICK = {
   fontSize: CHART_AXIS_FONT_SIZE,
 };
 
+/**
+ * Tick for an axis that prints money: tagged so the eye toggle in the header
+ * blurs its amounts along with the rest of the interface.
+ */
+export const CHART_MONEY_AXIS_TICK = {
+  ...CHART_AXIS_TICK,
+  className: "money-amount",
+};
+
 export function TooltipCard({ children }: { children: ReactNode }) {
   return (
     <div className="rounded-md border border-black/15 bg-background px-3 py-2 text-xs shadow-sm dark:border-white/20">

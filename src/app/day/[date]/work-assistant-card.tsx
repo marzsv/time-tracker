@@ -210,10 +210,10 @@ export function WorkAssistantCard() {
         >
           {exchanges.map((exchange, index) => (
             <div key={index} className="flex flex-col gap-2">
-              <p className="max-w-[85%] self-end rounded-lg bg-black/8 px-3 py-2 text-sm dark:bg-white/15">
+              <p className="max-w-[85%] self-end rounded-lg bg-black/8 px-3 py-2 text-sm lg:max-w-2xl dark:bg-white/15">
                 {exchange.question}
               </p>
-              <div className="max-w-[85%] self-start rounded-lg border border-black/15 p-3 dark:border-white/20">
+              <div className="max-w-[85%] self-start rounded-lg border border-black/15 p-3 lg:max-w-2xl dark:border-white/20">
                 <p className="whitespace-pre-wrap text-sm">{exchange.answer}</p>
                 <div className="mt-1 flex justify-end">
                   <CopyButton text={exchange.answer} />
@@ -224,7 +224,7 @@ export function WorkAssistantCard() {
 
           {pendingQuestion ? (
             <div className="flex flex-col gap-2">
-              <p className="max-w-[85%] self-end rounded-lg bg-black/8 px-3 py-2 text-sm dark:bg-white/15">
+              <p className="max-w-[85%] self-end rounded-lg bg-black/8 px-3 py-2 text-sm lg:max-w-2xl dark:bg-white/15">
                 {pendingQuestion}
               </p>
               <p className="self-start text-sm opacity-60">Pensando…</p>

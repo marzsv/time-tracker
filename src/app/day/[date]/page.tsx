@@ -11,7 +11,14 @@ import { MonthBurnupChart } from "@/app/day/[date]/month-burnup-chart";
 import { MonthCalendar } from "@/app/day/[date]/month-calendar";
 import { WorkAssistantCard } from "@/app/day/[date]/work-assistant-card";
 import { CopyButton, CopyOnClick } from "@/components/copy-button";
-import { Badge, Card, EmptyState, PageHeading, StatTile } from "@/components/ui";
+import {
+  Badge,
+  Card,
+  EmptyState,
+  MoneyAmount,
+  PageHeading,
+  StatTile,
+} from "@/components/ui";
 import {
   formatCalendarDate,
   formatFriendlyDate,
@@ -254,7 +261,7 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
         }
       />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
           label="Horas de la semana"
           value={`${formatHours(weekSummary.totalMinutes)} h`}
@@ -275,7 +282,11 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
         {monthForecast && client ? (
           <StatTile
             label={`Previsto · ${monthForecast.label}`}
-            value={formatCents(monthForecast.expectedCents, client.currency)}
+            value={
+              <MoneyAmount>
+                {formatCents(monthForecast.expectedCents, client.currency)}
+              </MoneyAmount>
+            }
             support={`${formatHours(monthLoggedMinutes)} de ${formatHours(monthForecast.expectedMinutes)} h previstas`}
             progress={monthLoggedMinutes / monthForecast.expectedMinutes}
             href="/forecast"
@@ -396,7 +407,12 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
             )}
           </Card>
 
-          <WorkAssistantCard />
+          <Card title="Ritmo del mes">
+            <MonthBurnupChart
+              points={monthBurnup.points}
+              todayDayOfMonth={monthBurnup.todayDayOfMonth}
+            />
+          </Card>
         </div>
 
         <div className="flex flex-col gap-6">
@@ -452,13 +468,13 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
             todayKey={formatCalendarDate(todayCalendarDate())}
             worksWeekends={worksWeekends}
           />
+        </div>
 
-          <Card title="Ritmo del mes">
-            <MonthBurnupChart
-              points={monthBurnup.points}
-              todayDayOfMonth={monthBurnup.todayDayOfMonth}
-            />
-          </Card>
+        {/* Full width: the transcript needs room and its height is
+            unpredictable, so it grows below everything instead of pushing a
+            column out of balance. */}
+        <div className="lg:col-span-3">
+          <WorkAssistantCard />
         </div>
       </div>
     </>

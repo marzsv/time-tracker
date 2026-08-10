@@ -6,7 +6,13 @@ import {
   IssueInvoiceForm,
   VoidInvoiceForm,
 } from "@/app/invoices/invoice-forms";
-import { Badge, Card, EmptyState, PageHeading } from "@/components/ui";
+import {
+  Badge,
+  Card,
+  EmptyState,
+  MoneyAmount,
+  PageHeading,
+} from "@/components/ui";
 import { formatCalendarDate } from "@/lib/calendar";
 import { formatHours } from "@/lib/duration";
 import { formatEpicLabel } from "@/lib/epic-label";
@@ -100,13 +106,18 @@ export default async function InvoiceDetailPage({
             <div>
               <dt className="text-xs opacity-60">Tarifa</dt>
               <dd className="font-medium">
-                {formatCents(invoice.hourlyRateCents, invoice.currency)} / h
+                <MoneyAmount>
+                  {formatCents(invoice.hourlyRateCents, invoice.currency)}
+                </MoneyAmount>{" "}
+                / h
               </dd>
             </div>
             <div>
               <dt className="text-xs opacity-60">Total</dt>
               <dd className="font-medium">
-                {formatCents(invoice.totalCents, invoice.currency)}
+                <MoneyAmount>
+                  {formatCents(invoice.totalCents, invoice.currency)}
+                </MoneyAmount>
               </dd>
             </div>
             <div>

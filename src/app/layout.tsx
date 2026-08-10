@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import { MoneyVisibilityToggle } from "@/components/money-visibility-toggle";
+import { NavLink } from "@/components/nav-link";
 import { formatCalendarDate, todayCalendarDate } from "@/lib/calendar";
+import { MONEY_VISIBILITY_STORAGE_KEY } from "@/lib/constants";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -22,6 +25,13 @@ export const metadata: Metadata = {
   description: "Registro de horas e invoices",
 };
 
+/**
+ * Restores the hidden-money choice before the body paints, so a reload never
+ * flashes the amounts the eye toggle is meant to hide. After this runs, the
+ * attribute belongs to MoneyVisibilityToggle.
+ */
+const MONEY_VISIBILITY_INIT_SCRIPT = `try{if(localStorage.getItem(${JSON.stringify(MONEY_VISIBILITY_STORAGE_KEY)})==="1")document.documentElement.dataset.hideMoney=""}catch(e){}`;
+
 const NAV_LINKS = [
   { href: "/tickets", label: "Tickets" },
   { href: "/import", label: "Importar" },
@@ -35,29 +45,37 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   const today = formatCalendarDate(todayCalendarDate());
 
   return (
+    // suppressHydrationWarning: the init script may add data-hide-money to
+    // <html> before React hydrates, and that difference is deliberate.
     <html
       lang="es"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-background text-foreground">
+        <script
+          dangerouslySetInnerHTML={{ __html: MONEY_VISIBILITY_INIT_SCRIPT }}
+        />
         <header className="border-b border-black/10 dark:border-white/15">
           <nav className="mx-auto flex max-w-5xl items-center gap-6 px-6 py-4">
-            <Link href="/" className="font-semibold tracking-tight">
+            <Link
+              href="/"
+              className="whitespace-nowrap font-semibold tracking-tight"
+            >
               Time Tracker
             </Link>
-            <div className="flex gap-4 text-sm">
-              <Link href={`/day/${today}`} className="hover:underline">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              <NavLink href={`/day/${today}`} activePrefix="/day">
                 Hoy
-              </Link>
+              </NavLink>
               {NAV_LINKS.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className="hover:underline"
-                >
+                <NavLink key={link.href} href={link.href}>
                   {link.label}
-                </Link>
+                </NavLink>
               ))}
+            </div>
+            <div className="ml-auto">
+              <MoneyVisibilityToggle />
             </div>
           </nav>
         </header>

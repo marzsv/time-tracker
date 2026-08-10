@@ -24,12 +24,14 @@ import {
   CHART_GRAY_FILL,
   CHART_GRID_OPACITY,
   CHART_INK,
+  CHART_MONEY_AXIS_TICK,
   CHART_MONEY_AXIS_WIDTH,
   ChartLegend,
   LegendLine,
   LegendSwatch,
   TooltipCard,
 } from "@/components/charts";
+import { MoneyAmount } from "@/components/ui";
 import type { MonthForecast } from "@/lib/forecast";
 import { formatCents, formatCentsCompact } from "@/lib/money";
 
@@ -127,7 +129,7 @@ export function ForecastCharts({
             />
             <YAxis
               width={CHART_MONEY_AXIS_WIDTH}
-              tick={CHART_AXIS_TICK}
+              tick={CHART_MONEY_AXIS_TICK}
               tickLine={false}
               axisLine={false}
               tickFormatter={formatAxisCents}
@@ -145,8 +147,10 @@ export function ForecastCharts({
                   <TooltipCard>
                     <p className="font-medium">{datum.label}</p>
                     <p className="mt-0.5 opacity-70">
-                      {formatCents(datum.expectedCents, currency)} ·{" "}
-                      {datum.workingDays} días laborables
+                      <MoneyAmount>
+                        {formatCents(datum.expectedCents, currency)}
+                      </MoneyAmount>{" "}
+                      · {datum.workingDays} días laborables
                     </p>
                   </TooltipCard>
                 );
@@ -179,7 +183,10 @@ export function ForecastCharts({
           </LegendSwatch>
           <LegendSwatch color={TYPICAL_FILL}>Promedio o más</LegendSwatch>
           <LegendLine>
-            Promedio {formatCentsCompact(averageCents, currency)}
+            Promedio{" "}
+            <MoneyAmount>
+              {formatCentsCompact(averageCents, currency)}
+            </MoneyAmount>
           </LegendLine>
         </ChartLegend>
       </figure>
@@ -206,7 +213,7 @@ export function ForecastCharts({
             />
             <YAxis
               width={CHART_MONEY_AXIS_WIDTH}
-              tick={CHART_AXIS_TICK}
+              tick={CHART_MONEY_AXIS_TICK}
               tickLine={false}
               axisLine={false}
               tickFormatter={formatSignedCents}
@@ -224,8 +231,10 @@ export function ForecastCharts({
                   <TooltipCard>
                     <p className="font-medium">{datum.label}</p>
                     <p className="mt-0.5 opacity-70">
-                      {formatSignedCents(datum.deviationCents)} vs. un mes
-                      promedio · {datum.workingDays} días laborables
+                      <MoneyAmount>
+                        {formatSignedCents(datum.deviationCents)}
+                      </MoneyAmount>{" "}
+                      vs. un mes promedio · {datum.workingDays} días laborables
                     </p>
                   </TooltipCard>
                 );

@@ -1,7 +1,13 @@
 import Link from "next/link";
 import { BillingHistoryChart } from "@/app/invoices/billing-history-chart";
 import { CreateInvoiceForm } from "@/app/invoices/invoice-forms";
-import { Badge, Card, EmptyState, PageHeading } from "@/components/ui";
+import {
+  Badge,
+  Card,
+  EmptyState,
+  MoneyAmount,
+  PageHeading,
+} from "@/components/ui";
 import {
   buildBillingHistory,
   MIN_BILLED_MONTHS_FOR_CHART,
@@ -83,7 +89,9 @@ export default async function InvoicesPage() {
                       </div>
                       <div className="flex items-center gap-3">
                         <span className="text-sm font-medium">
-                          {formatCents(invoice.totalCents, invoice.currency)}
+                          <MoneyAmount>
+                            {formatCents(invoice.totalCents, invoice.currency)}
+                          </MoneyAmount>
                         </span>
                         <Badge tone={INVOICE_STATUS_TONES[status]}>
                           {INVOICE_STATUS_LABELS[status]}

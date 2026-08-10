@@ -23,12 +23,14 @@ import {
   CHART_GRAY_FILL,
   CHART_GRID_OPACITY,
   CHART_INK,
+  CHART_MONEY_AXIS_TICK,
   CHART_MONEY_AXIS_WIDTH,
   ChartLegend,
   LegendLine,
   LegendSwatch,
   TooltipCard,
 } from "@/components/charts";
+import { MoneyAmount } from "@/components/ui";
 import type { BillingMonthDatum } from "@/lib/billing-history";
 import { formatHours } from "@/lib/duration";
 import { INVOICE_STATUS_LABELS } from "@/lib/invoice-status";
@@ -83,7 +85,7 @@ export function BillingHistoryChart({
           />
           <YAxis
             width={CHART_MONEY_AXIS_WIDTH}
-            tick={CHART_AXIS_TICK}
+            tick={CHART_MONEY_AXIS_TICK}
             tickLine={false}
             axisLine={false}
             tickFormatter={(cents: number) => formatCentsCompact(cents, currency)}
@@ -101,9 +103,17 @@ export function BillingHistoryChart({
                 <TooltipCard>
                   <p className="font-medium">{datum.label}</p>
                   <p className="mt-0.5 opacity-70">
-                    {datum.status === null
-                      ? "Sin invoice"
-                      : `${formatCents(datum.totalCents, currency)} · ${formatHours(datum.totalMinutes)} h · ${INVOICE_STATUS_LABELS[datum.status]}`}
+                    {datum.status === null ? (
+                      "Sin invoice"
+                    ) : (
+                      <>
+                        <MoneyAmount>
+                          {formatCents(datum.totalCents, currency)}
+                        </MoneyAmount>{" "}
+                        · {formatHours(datum.totalMinutes)} h ·{" "}
+                        {INVOICE_STATUS_LABELS[datum.status]}
+                      </>
+                    )}
                   </p>
                 </TooltipCard>
               );
@@ -143,7 +153,10 @@ export function BillingHistoryChart({
         ) : null}
         {averageIssuedCents === null ? null : (
           <LegendLine>
-            Promedio emitido {formatCentsCompact(averageIssuedCents, currency)}
+            Promedio emitido{" "}
+            <MoneyAmount>
+              {formatCentsCompact(averageIssuedCents, currency)}
+            </MoneyAmount>
           </LegendLine>
         )}
       </ChartLegend>

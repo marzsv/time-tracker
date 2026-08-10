@@ -14,6 +14,7 @@ import {
   ErrorMessage,
   Field,
   Input,
+  MoneyAmount,
   Select,
   Textarea,
 } from "@/components/ui";
@@ -49,9 +50,15 @@ function MonthPreviewSummary({ preview }: { preview: InvoiceMonthPreview }) {
       {preview.periodLabel}: {formatHours(preview.totalMinutes)} h sin facturar
       en {preview.entryCount} entries ·{" "}
       <span className="font-medium">
-        {formatCents(preview.totalCents, preview.currency)}
+        <MoneyAmount>
+          {formatCents(preview.totalCents, preview.currency)}
+        </MoneyAmount>
       </span>{" "}
-      a {formatCents(preview.hourlyRateCents, preview.currency)}/h
+      a{" "}
+      <MoneyAmount>
+        {formatCents(preview.hourlyRateCents, preview.currency)}
+      </MoneyAmount>
+      /h
     </p>
   );
 }

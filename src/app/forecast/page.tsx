@@ -1,5 +1,12 @@
 import { ForecastCharts } from "@/app/forecast/forecast-charts";
-import { Badge, Card, EmptyState, PageHeading, StatTile } from "@/components/ui";
+import {
+  Badge,
+  Card,
+  EmptyState,
+  MoneyAmount,
+  PageHeading,
+  StatTile,
+} from "@/components/ui";
 import { monthPeriodOf, todayCalendarDate } from "@/lib/calendar";
 import { FORECAST_MONTHS } from "@/lib/constants";
 import { formatHours } from "@/lib/duration";
@@ -41,7 +48,7 @@ function ForecastRow({
         </p>
       </div>
       <span className="text-sm font-medium tabular-nums">
-        {formatCents(forecast.expectedCents, currency)}
+        <MoneyAmount>{formatCents(forecast.expectedCents, currency)}</MoneyAmount>
       </span>
     </li>
   );
@@ -96,13 +103,25 @@ export default async function ForecastPage() {
     <>
       <PageHeading
         title="Pronóstico"
-        subtitle={`Un día completo por cada día laborable, a ${formatCents(client.hourlyRateCents, client.currency)} la hora. No descuenta feriados ni vacaciones, así que es un techo.`}
+        subtitle={
+          <>
+            Un día completo por cada día laborable, a{" "}
+            <MoneyAmount>
+              {formatCents(client.hourlyRateCents, client.currency)}
+            </MoneyAmount>{" "}
+            la hora. No descuenta feriados ni vacaciones, así que es un techo.
+          </>
+        }
       />
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
         <StatTile
           label={`Ingreso previsto · ${currentMonth.label}`}
-          value={formatCents(currentMonth.expectedCents, client.currency)}
+          value={
+            <MoneyAmount>
+              {formatCents(currentMonth.expectedCents, client.currency)}
+            </MoneyAmount>
+          }
           support={`${currentMonth.workingDays} días laborables`}
         />
         <StatTile
@@ -113,7 +132,11 @@ export default async function ForecastPage() {
         />
         <StatTile
           label={`Previsto en ${FORECAST_MONTHS} meses`}
-          value={formatCents(totals.expectedCents, client.currency)}
+          value={
+            <MoneyAmount>
+              {formatCents(totals.expectedCents, client.currency)}
+            </MoneyAmount>
+          }
           support={`${formatHours(totals.expectedMinutes)} h · ${totals.workingDays} días laborables`}
         />
       </div>
@@ -130,10 +153,15 @@ export default async function ForecastPage() {
             <p className="mt-3 text-sm opacity-80">
               {highlights.leanMonths.length} de los {FORECAST_MONTHS} meses
               quedan bajo el promedio. El más flojo es {leanestMonth.label}:{" "}
-              {formatCents(leanestMonth.expectedCents, client.currency)}, es
-              decir {formatCents(leanestGapCents, client.currency)} menos que un
-              mes promedio, porque solo tiene {leanestMonth.workingDays} días
-              laborables.
+              <MoneyAmount>
+                {formatCents(leanestMonth.expectedCents, client.currency)}
+              </MoneyAmount>
+              , es decir{" "}
+              <MoneyAmount>
+                {formatCents(leanestGapCents, client.currency)}
+              </MoneyAmount>{" "}
+              menos que un mes promedio, porque solo tiene{" "}
+              {leanestMonth.workingDays} días laborables.
             </p>
           ) : null}
         </Card>
@@ -157,7 +185,9 @@ export default async function ForecastPage() {
             {formatHours(totals.expectedMinutes)} h
           </span>
           <span className="tabular-nums">
-            {formatCents(totals.expectedCents, client.currency)}
+            <MoneyAmount>
+              {formatCents(totals.expectedCents, client.currency)}
+            </MoneyAmount>
           </span>
         </div>
       </Card>

@@ -113,7 +113,11 @@ describe("BillingHistoryChart", () => {
     // Assert
     expect(screen.getByText("Emitida")).toBeInTheDocument();
     expect(screen.getByText("Borrador")).toBeInTheDocument();
-    expect(screen.getByText("Promedio emitido $7,200")).toBeInTheDocument();
+    // The amount lives in its own span (the money-blur wrapper), so the
+    // legend line is matched by its label and checked as a whole.
+    expect(screen.getByText("Promedio emitido")).toHaveTextContent(
+      "Promedio emitido $7,200",
+    );
   });
 
   test("shows no average while nothing has been issued", () => {
