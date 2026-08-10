@@ -330,5 +330,8 @@ describe("AnthropicWorkAssistant", () => {
     expect(WORK_ASSISTANT_CONFIG.systemPrompt).toContain(
       "follow-up questions",
     );
+    expect(WORK_ASSISTANT_CONFIG.systemPrompt).toContain(
+      "unrelated to the consultant's work log, decline briefly",
+    );
   });
 });

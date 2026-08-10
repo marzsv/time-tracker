@@ -86,6 +86,7 @@ const SYSTEM_PROMPT = [
   "Weeks run Monday to Sunday. Resolve relative ranges such as 'last week' or 'this month' against today's date, which is stated above the log.",
   "If the asked range has no entries, or falls partly outside the window the log covers, say so plainly.",
   "The conversation may continue with follow-up questions: read them against the earlier exchanges, but the log stays the only source of truth.",
+  "If a question is unrelated to the consultant's work log, decline briefly and point back to what you can answer; never answer general questions, however harmless.",
   "Answer in the language the question is written in.",
   "Be concise: a short paragraph or a brief list, with no preamble and no closing offer of more help.",
   "Never use em dashes or double hyphens; use commas, colons, or separate sentences instead.",
