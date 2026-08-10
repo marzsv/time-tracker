@@ -9,7 +9,7 @@ import {
 } from "@/app/day/[date]/entry-forms";
 import { MonthBurnupChart } from "@/app/day/[date]/month-burnup-chart";
 import { MonthCalendar } from "@/app/day/[date]/month-calendar";
-import { CopyButton } from "@/components/copy-button";
+import { CopyButton, CopyOnClick } from "@/components/copy-button";
 import { Badge, Card, EmptyState, PageHeading, StatTile } from "@/components/ui";
 import {
   formatCalendarDate,
@@ -409,13 +409,14 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
                   </div>
 
                   {group.entries.map((entry) => (
-                    <p
+                    <CopyOnClick
                       key={entry.id}
-                      className="mt-1 truncate text-xs opacity-70"
-                      title={`${formatEpicLabel(entry.ticket.epic)} · ${entry.ticket.jiraKey ?? entry.ticket.title} · ${entry.shortDescription} · ${formatHours(entry.minutes)} h`}
+                      text={entry.shortDescription}
+                      className="mt-1 text-xs opacity-70"
+                      title={`${formatEpicLabel(entry.ticket.epic)} · ${entry.ticket.jiraKey ?? entry.ticket.title} · ${entry.shortDescription} · ${formatHours(entry.minutes)} h · Clic para copiar el one-liner`}
                     >
                       {formatHours(entry.minutes)} h · {entry.shortDescription}
-                    </p>
+                    </CopyOnClick>
                   ))}
                 </li>
               );
