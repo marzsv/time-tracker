@@ -11,6 +11,7 @@ import {
   getRangeTotalMinutes,
   listEntriesForDay,
   listEntriesForRange,
+  listPreviousTicketEntries,
   listRecentTicketIds,
   updateEntry,
 } from "@/server/entries";
@@ -471,6 +472,76 @@ describe("findPreviousDayWithEntries", () => {
 
     // Assert
     expect(previousDay).toBeNull();
+  });
+});
+
+describe("listPreviousTicketEntries", () => {
+  const LOOKBACK_DAYS = 5;
+
+  test("returns only the ticket's entries inside the window, most recent first", async () => {
+    // Arrange: for 2025-03-17 with 5 days back, the window is 03-12..03-16.
+    const inWindow = [
+      { date: "2025-03-12", shortDescription: "Oldest inside the window" },
+      { date: "2025-03-16", shortDescription: "The day before" },
+    ];
+
+    for (const entry of inWindow) {
+      await createEntry(prisma, {
+        ticketId: fixtures.ticketId,
+        date: parseCalendarDate(entry.date),
+        minutes: HALF_DAY_MINUTES,
+        shortDescription: entry.shortDescription,
+        longDescription: "Formal wording already drafted",
+      });
+    }
+
+    // The day itself, an older day and another ticket's work stay out.
+    await createEntry(prisma, {
+      ticketId: fixtures.ticketId,
+      date: WORK_DAY,
+      minutes: HALF_DAY_MINUTES,
+      shortDescription: "Same day",
+    });
+    await createEntry(prisma, {
+      ticketId: fixtures.ticketId,
+      date: parseCalendarDate("2025-03-11"),
+      minutes: HALF_DAY_MINUTES,
+      shortDescription: "Too old",
+    });
+    await createEntry(prisma, {
+      ticketId: fixtures.otherTicketId,
+      date: parseCalendarDate("2025-03-16"),
+      minutes: HALF_DAY_MINUTES,
+      shortDescription: "Another ticket",
+    });
+
+    // Act
+    const entries = await listPreviousTicketEntries(
+      prisma,
+      fixtures.ticketId,
+      WORK_DAY,
+      LOOKBACK_DAYS,
+    );
+
+    // Assert
+    expect(entries.map((entry) => entry.shortDescription)).toEqual([
+      "The day before",
+      "Oldest inside the window",
+    ]);
+    expect(entries[0].longDescription).toBe("Formal wording already drafted");
+  });
+
+  test("returns an empty list when the ticket has no recent entries", async () => {
+    // Act
+    const entries = await listPreviousTicketEntries(
+      prisma,
+      fixtures.ticketId,
+      WORK_DAY,
+      LOOKBACK_DAYS,
+    );
+
+    // Assert
+    expect(entries).toEqual([]);
   });
 });
 

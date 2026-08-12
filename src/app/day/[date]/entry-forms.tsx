@@ -56,6 +56,7 @@ function HoursField({ defaultValue }: { defaultValue: number }) {
  * is one click plus Enter.
  */
 function EntryFields({
+  date,
   tickets,
   recentTicketIds,
   initialTicketId,
@@ -64,6 +65,7 @@ function EntryFields({
   initialHours,
   autoFocusTicket = false,
 }: {
+  date: string;
   tickets: TicketOption[];
   recentTicketIds: string[];
   initialTicketId: string;
@@ -138,11 +140,8 @@ function EntryFields({
 
       <EntryDraftAssistant
         sourceText={draftSource}
-        ticket={
-          selectedTicket
-            ? { key: selectedTicket.jiraKey, title: selectedTicket.title }
-            : null
-        }
+        ticketId={selectedTicket?.id ?? null}
+        date={date}
         onApply={(draft) => {
           setShortDescription(draft.oneLiner);
           setLongDescription(draft.formalDescription);
@@ -176,6 +175,7 @@ export function AddEntryForm({
       <input type="hidden" name="date" value={date} />
 
       <EntryFields
+        date={date}
         tickets={tickets}
         recentTicketIds={recentTicketIds}
         initialTicketId=""
@@ -235,6 +235,7 @@ export function EditEntryForm({
 
       <EntryFields
         key={formVersion}
+        date={date}
         tickets={tickets}
         recentTicketIds={recentTicketIds}
         initialTicketId={currentTicketId}

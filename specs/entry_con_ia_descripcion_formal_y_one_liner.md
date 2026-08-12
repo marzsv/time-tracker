@@ -30,8 +30,11 @@ del día.
 
 1. El usuario selecciona el ticket y escribe una nota vaga en la "Descripción
    ampliada" (o en la breve, si prefiere una sola línea).
-2. Pulsa **✦ Generar descripción formal + one-liner**. La clave y el título
-   del ticket seleccionado se envían al modelo como contexto; al volver la
+2. Pulsa **✦ Generar descripción formal + one-liner**. El cliente envía solo
+   el id del ticket y la fecha del entry; el servidor relee de la base la
+   clave y el título del ticket, junto con los entries de los últimos 5 días
+   registrados en **ese mismo ticket** (su descripción formal y su one-liner
+   ya guardados), y todo eso se envía al modelo como contexto. Al volver la
    respuesta, el código antepone la clave al one-liner (quitándola primero si
    el modelo la incluyó, para no duplicarla).
 3. Se muestra una tarjeta con ambos textos:
@@ -51,6 +54,12 @@ del día.
 - Se preservan identificadores técnicos y referencias a tickets tal cual; el
   modelo no inventa trabajo no descrito y evita frases vagas ("various fixes",
   "made improvements").
+- Los entries recientes del mismo ticket (ventana de 5 días antes de la fecha
+  del entry, el día mismo excluido) son **solo contexto de continuidad**: dan
+  terminología consistente y evitan repetir la misma redacción dos días
+  seguidos, pero los textos generados describen únicamente la nota de hoy;
+  nunca se atribuye a hoy trabajo de días anteriores. Sin ticket seleccionado
+  o sin entries recientes, el prompt queda como antes.
 - El one-liner (ya con la clave antepuesta) se recorta en el último espacio
   dentro del límite de 200 caracteres de la descripción breve si se excede.
 - Sin `ANTHROPIC_API_KEY` la función degrada con un mensaje claro; el resto del
@@ -69,8 +78,10 @@ del día.
 ## Pruebas
 
 - Unitarias del generador (`src/server/ai/entry-draft.test.ts`): borrador
-  correcto, contexto del ticket, recorte del one-liner, entradas vacías y los
-  cuatro caminos tristes.
+  correcto, contexto del ticket, contexto de entries previos del ticket,
+  recorte del one-liner, entradas vacías y los cuatro caminos tristes.
+- De la consulta (`src/server/entries.test.ts`): la ventana de entries previos
+  respeta el ticket, el rango de fechas y el orden (más reciente primero).
 - De componente (`entry-draft-assistant.test.tsx`): render de ambos textos,
   aplicar al formulario, copiar al portapapeles, error visible y botón
   deshabilitado sin fuente.

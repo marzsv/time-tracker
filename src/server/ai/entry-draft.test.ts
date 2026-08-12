@@ -85,6 +85,55 @@ describe("AnthropicEntryDraftGenerator", () => {
     expect(prompt).toContain("Ticket title: Ajustes internos");
   });
 
+  test("lists the earlier entries on the ticket as context", () => {
+    // Arrange & Act
+    const prompt = buildEntryDraftPrompt(
+      "seguí con los tests",
+      { key: "CNG-42", title: "Parsely metadata" },
+      [
+        {
+          date: "2026-08-11",
+          oneLiner: "CNG-42: Fixed the Parsely author metadata on CNET.",
+          formalDescription:
+            "Fixed the post_author bug so Parsely reports the correct author.",
+        },
+        {
+          date: "2026-08-10",
+          oneLiner: "CNG-42: Investigated the Parsely metadata mismatch.",
+          formalDescription: null,
+        },
+      ],
+    );
+
+    // Assert
+    expect(prompt).toContain("Earlier entries on this ticket");
+    expect(prompt).toContain(
+      "2026-08-11\noneLiner: CNG-42: Fixed the Parsely author metadata on CNET.\nformalDescription: Fixed the post_author bug so Parsely reports the correct author.",
+    );
+    expect(prompt).toContain(
+      "2026-08-10\noneLiner: CNG-42: Investigated the Parsely metadata mismatch.",
+    );
+    expect(prompt).toContain("Rough note:\nseguí con los tests");
+  });
+
+  test("omits the formalDescription line when the earlier entry has none", () => {
+    // Arrange & Act
+    const prompt = buildEntryDraftPrompt("texto", null, [
+      { date: "2026-08-11", oneLiner: "Investigated the bug.", formalDescription: null },
+    ]);
+
+    // Assert
+    expect(prompt).not.toContain("formalDescription:");
+  });
+
+  test("omits the earlier-entries block when there are none", () => {
+    // Arrange & Act
+    const prompt = buildEntryDraftPrompt("texto vago", null, []);
+
+    // Assert
+    expect(prompt).not.toContain("Earlier entries");
+  });
+
   test("always opens the one-liner with the ticket key", async () => {
     // Arrange: the model ignores the key, the code still guarantees it.
     const parse = vi.fn().mockResolvedValue(buildMessage(DRAFT));
@@ -130,6 +179,40 @@ describe("AnthropicEntryDraftGenerator", () => {
 
     // Assert
     expect(result.oneLiner).toBe(DRAFT.oneLiner);
+  });
+
+  test("sends the earlier entries inside the request when provided", async () => {
+    // Arrange
+    const parse = vi.fn().mockResolvedValue(buildMessage(DRAFT));
+    const generator = new AnthropicEntryDraftGenerator(buildClient(parse));
+
+    // Act
+    await generator.draft(
+      "seguí con los tests",
+      { key: "CNG-42", title: "Parsely metadata" },
+      [
+        {
+          date: "2026-08-11",
+          oneLiner: "CNG-42: Fixed the Parsely author metadata.",
+          formalDescription: null,
+        },
+      ],
+    );
+
+    // Assert
+    const request = parse.mock.calls[0][0] as {
+      messages: { content: string }[];
+    };
+    expect(request.messages[0].content).toContain("Earlier entries");
+    expect(request.messages[0].content).toContain("2026-08-11");
+  });
+
+  test("tells the model earlier entries are context, never today's work", () => {
+    // Arrange & Act & Assert: prompt contract, like the ticket-key wording.
+    expect(ENTRY_DRAFT_CONFIG.systemPrompt).toContain("only for continuity");
+    expect(ENTRY_DRAFT_CONFIG.systemPrompt).toContain(
+      "never attribute work from the earlier entries to today",
+    );
   });
 
   test("tells the model the key is prepended by the code, not by it", () => {

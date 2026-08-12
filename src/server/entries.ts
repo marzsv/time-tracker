@@ -228,6 +228,28 @@ export async function listEntriesForRange(db: Db, start: Date, end: Date) {
   });
 }
 
+/**
+ * Entries logged on a ticket during the `lookbackDays` days right before
+ * `date`, most recent first. Backs the AI draft context: the texts already
+ * logged on the ticket keep wording consistent across a multi-day stretch.
+ * The window is [date - lookbackDays, date): the day itself is excluded.
+ */
+export async function listPreviousTicketEntries(
+  db: Db,
+  ticketId: string,
+  date: Date,
+  lookbackDays: number,
+) {
+  const end = toCalendarDate(date);
+  const start = new Date(end.getTime());
+  start.setUTCDate(start.getUTCDate() - lookbackDays);
+
+  return db.entry.findMany({
+    where: { ticketId, date: { gte: start, lt: end } },
+    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+  });
+}
+
 /** How far back to look when ranking tickets by recency of use. */
 const RECENT_ENTRIES_SCAN_LIMIT = 100;
 
