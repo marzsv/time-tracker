@@ -42,7 +42,8 @@ describe("EntryDraftAssistant", () => {
     render(
       <EntryDraftAssistant
         sourceText="arreglé el bug del post_author"
-        ticket={{ key: "CNG-42", title: "Parsely" }}
+        ticketId="ticket-1"
+        date="2026-08-12"
         onApply={vi.fn()}
       />,
     );
@@ -55,7 +56,8 @@ describe("EntryDraftAssistant", () => {
     expect(screen.getByText(DRAFT.oneLiner)).toBeInTheDocument();
     expect(draftEntryAction).toHaveBeenCalledWith(
       "arreglé el bug del post_author",
-      { key: "CNG-42", title: "Parsely" },
+      "ticket-1",
+      "2026-08-12",
     );
   });
 
@@ -67,7 +69,8 @@ describe("EntryDraftAssistant", () => {
     render(
       <EntryDraftAssistant
         sourceText="nota vaga"
-        ticket={null}
+        ticketId={null}
+        date="2026-08-12"
         onApply={onApply}
       />,
     );
@@ -90,7 +93,8 @@ describe("EntryDraftAssistant", () => {
     render(
       <EntryDraftAssistant
         sourceText="nota vaga"
-        ticket={null}
+        ticketId={null}
+        date="2026-08-12"
         onApply={vi.fn()}
       />,
     );
@@ -114,7 +118,8 @@ describe("EntryDraftAssistant", () => {
     render(
       <EntryDraftAssistant
         sourceText="nota vaga"
-        ticket={null}
+        ticketId={null}
+        date="2026-08-12"
         onApply={vi.fn()}
       />,
     );
@@ -131,7 +136,12 @@ describe("EntryDraftAssistant", () => {
   test("disables the generate button while there is nothing to draft from", () => {
     // Arrange & Act
     render(
-      <EntryDraftAssistant sourceText="  " ticket={null} onApply={vi.fn()} />,
+      <EntryDraftAssistant
+        sourceText="  "
+        ticketId={null}
+        date="2026-08-12"
+        onApply={vi.fn()}
+      />,
     );
 
     // Assert

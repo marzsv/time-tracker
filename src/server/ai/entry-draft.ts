@@ -20,11 +20,36 @@ export interface TicketRef {
 }
 
 /**
+ * An entry already logged on the same ticket in the days before, sent as
+ * context so multi-day work keeps its terminology and does not read as the
+ * same day repeated. Context only: the drafted texts must describe the note.
+ */
+export interface PreviousEntry {
+  /** ISO calendar date ("2026-08-11") the earlier entry was logged on. */
+  date: string;
+  /** The short description already logged, usually a drafted one-liner. */
+  oneLiner: string;
+  /** The long description, when the earlier entry has one. */
+  formalDescription: string | null;
+}
+
+/**
+ * How many days before the entry's date count as recent work on the ticket.
+ * Long enough to bridge a weekend or a holiday; short enough that stale
+ * wording from an old stretch on the ticket does not leak into today.
+ */
+export const PREVIOUS_ENTRIES_LOOKBACK_DAYS = 5;
+
+/**
  * Drafts a work-log entry from a rough note. Kept as an interface so the
  * callers do not depend on Anthropic and the tests can pass a stub.
  */
 export interface EntryDraftGenerator {
-  draft(text: string, ticket?: TicketRef | null): Promise<EntryDraft>;
+  draft(
+    text: string,
+    ticket?: TicketRef | null,
+    previousEntries?: PreviousEntry[],
+  ): Promise<EntryDraft>;
 }
 
 /**
@@ -59,6 +84,7 @@ const SYSTEM_PROMPT = [
   "formalDescription: one short paragraph (one to three sentences) describing the work done.",
   `oneLiner: a single self-contained sentence of at most ${ONE_LINER_TARGET_LENGTH} characters, summarizing the work for the employer's time-tracking system. It must make sense on its own next to the ticket, so anchor it in the ticket's subject.`,
   "Do not put the ticket key inside the oneLiner: it is prepended automatically in front of your sentence.",
+  "When the prompt lists earlier entries on this ticket, use them only for continuity: keep names of systems and features consistent with them, phrase the work as a continuation when the note says so, and do not repeat their sentences verbatim. Describe only the work in today's rough note; never attribute work from the earlier entries to today.",
 ].join(" ");
 
 const DRAFT_SCHEMA = z.object({
@@ -66,10 +92,24 @@ const DRAFT_SCHEMA = z.object({
   oneLiner: z.string(),
 });
 
+/** One earlier entry as the prompt shows it, labelled like the output fields. */
+function formatPreviousEntry(entry: PreviousEntry): string {
+  return [
+    entry.date,
+    `oneLiner: ${entry.oneLiner}`,
+    entry.formalDescription?.trim()
+      ? `formalDescription: ${entry.formalDescription.trim()}`
+      : null,
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
+}
+
 /** Builds the user turn, exposed so the diagnostic script can show it verbatim. */
 export function buildEntryDraftPrompt(
   text: string,
   ticket?: TicketRef | null,
+  previousEntries: PreviousEntry[] = [],
 ): string {
   const note = `Rough note:\n${text.trim()}`;
 
@@ -80,11 +120,18 @@ export function buildEntryDraftPrompt(
     ticket?.title.trim() ? `Ticket title: ${ticket.title.trim()}` : null,
   ].filter((line): line is string => line !== null);
 
-  if (ticketLines.length === 0) {
-    return note;
-  }
+  const blocks = [
+    ticketLines.length > 0 ? ticketLines.join("\n") : null,
+    previousEntries.length > 0
+      ? [
+          "Earlier entries on this ticket, most recent first (context only):",
+          ...previousEntries.map(formatPreviousEntry),
+        ].join("\n\n")
+      : null,
+    note,
+  ].filter((block): block is string => block !== null);
 
-  return `${ticketLines.join("\n")}\n\n${note}`;
+  return blocks.join("\n\n");
 }
 
 /** The request the generator sends, for display in the diagnostic script. */
@@ -142,7 +189,11 @@ export class AnthropicEntryDraftGenerator implements EntryDraftGenerator {
     private readonly model: string = MODEL,
   ) {}
 
-  async draft(text: string, ticket?: TicketRef | null): Promise<EntryDraft> {
+  async draft(
+    text: string,
+    ticket?: TicketRef | null,
+    previousEntries: PreviousEntry[] = [],
+  ): Promise<EntryDraft> {
     const trimmed = text.trim();
 
     if (trimmed === "") {
@@ -158,7 +209,10 @@ export class AnthropicEntryDraftGenerator implements EntryDraftGenerator {
         output_config: { effort: EFFORT, format: zodOutputFormat(DRAFT_SCHEMA) },
         system: SYSTEM_PROMPT,
         messages: [
-          { role: "user", content: buildEntryDraftPrompt(trimmed, ticket) },
+          {
+            role: "user",
+            content: buildEntryDraftPrompt(trimmed, ticket, previousEntries),
+          },
         ],
       });
     } catch (error) {

@@ -1,12 +1,17 @@
 "use server";
 
-import { todayCalendarDate } from "@/lib/calendar";
+import {
+  formatCalendarDate,
+  parseCalendarDate,
+  todayCalendarDate,
+} from "@/lib/calendar";
 import { prisma } from "@/lib/prisma";
 import { toActionError } from "@/server/action-result";
 import {
   createEntryDraftGenerator,
+  PREVIOUS_ENTRIES_LOOKBACK_DAYS,
   type EntryDraft,
-  type TicketRef,
+  type PreviousEntry,
 } from "@/server/ai/entry-draft";
 import {
   createTextEnhancer,
@@ -18,7 +23,10 @@ import {
   type AssistantExchange,
 } from "@/server/ai/work-assistant";
 import { toWorkContextEntry } from "@/server/ai/work-context";
-import { listEntriesForRange } from "@/server/entries";
+import {
+  listEntriesForRange,
+  listPreviousTicketEntries,
+} from "@/server/entries";
 
 const MISSING_KEY_ERROR =
   "Falta ANTHROPIC_API_KEY en el archivo .env para usar la mejora con IA.";
@@ -63,10 +71,16 @@ export async function enhanceDescriptionAction(
  * Drafts the two entry texts from a rough note: a formal description for the
  * long field and a one-liner for the short field and the employer's system.
  * It never writes anything: the form shows the draft and the user decides.
+ *
+ * The client sends only the ticket id and the entry's date; the ticket and
+ * the recent entries on it are re-read here, so the drafting context always
+ * comes from the database and the same ticket work stays consistent across
+ * a multi-day stretch.
  */
 export async function draftEntryAction(
   text: string,
-  ticket: TicketRef | null,
+  ticketId: string | null,
+  date: string,
 ): Promise<DraftEntryResult> {
   const generator = createEntryDraftGenerator();
 
@@ -75,7 +89,33 @@ export async function draftEntryAction(
   }
 
   try {
-    return { error: null, draft: await generator.draft(text, ticket) };
+    const ticket = ticketId
+      ? await prisma.ticket.findUnique({ where: { id: ticketId } })
+      : null;
+
+    const previousEntries: PreviousEntry[] = ticket
+      ? (
+          await listPreviousTicketEntries(
+            prisma,
+            ticket.id,
+            parseCalendarDate(date),
+            PREVIOUS_ENTRIES_LOOKBACK_DAYS,
+          )
+        ).map((entry) => ({
+          date: formatCalendarDate(entry.date),
+          oneLiner: entry.shortDescription,
+          formalDescription: entry.longDescription,
+        }))
+      : [];
+
+    return {
+      error: null,
+      draft: await generator.draft(
+        text,
+        ticket ? { key: ticket.jiraKey, title: ticket.title } : null,
+        previousEntries,
+      ),
+    };
   } catch (error) {
     return { error: toActionError(error), draft: null };
   }

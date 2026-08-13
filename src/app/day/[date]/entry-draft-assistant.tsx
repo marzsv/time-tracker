@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { draftEntryAction } from "@/app/day/[date]/ai-actions";
 import { CopyButton } from "@/components/copy-button";
 import { Button, ErrorMessage } from "@/components/ui";
-import type { EntryDraft, TicketRef } from "@/server/ai/entry-draft";
+import type { EntryDraft } from "@/server/ai/entry-draft";
 
 /**
  * Turns a rough note into the two texts an entry needs: a formal description
@@ -13,13 +13,19 @@ import type { EntryDraft, TicketRef } from "@/server/ai/entry-draft";
  */
 export function EntryDraftAssistant({
   sourceText,
-  ticket,
+  ticketId,
+  date,
   onApply,
 }: {
   /** The rough note to draft from, owned by the parent form. */
   sourceText: string;
-  /** Selected ticket: its key opens the one-liner, its title is context. */
-  ticket: TicketRef | null;
+  /**
+   * Selected ticket, sent as an id: the server re-reads its key and title,
+   * plus the recent entries logged on it, as drafting context.
+   */
+  ticketId: string | null;
+  /** The entry's calendar date ("2026-08-12"); bounds the recent entries. */
+  date: string;
   /** Called when the user accepts the draft, with both texts. */
   onApply: (draft: EntryDraft) => void;
 }) {
@@ -29,7 +35,7 @@ export function EntryDraftAssistant({
 
   function requestDraft() {
     startTransition(async () => {
-      const result = await draftEntryAction(sourceText, ticket);
+      const result = await draftEntryAction(sourceText, ticketId, date);
       setError(result.error);
       setDraft(result.draft);
     });
