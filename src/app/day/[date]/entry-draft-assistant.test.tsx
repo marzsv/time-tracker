@@ -30,25 +30,26 @@ const DRAFT: EntryDraft = {
 
 const GENERATE_LABEL = /generar descripción formal/i;
 
+const NOTE_LABEL = /nota para la ia/i;
+
 beforeEach(() => {
   draftEntryAction.mockReset();
 });
 
 describe("EntryDraftAssistant", () => {
-  test("shows both drafted texts after generating", async () => {
+  test("drafts from the typed note and shows both texts", async () => {
     // Arrange
     draftEntryAction.mockResolvedValue({ error: null, draft: DRAFT });
     const user = userEvent.setup();
     render(
-      <EntryDraftAssistant
-        sourceText="arreglé el bug del post_author"
-        ticketId="ticket-1"
-        date="2026-08-12"
-        onApply={vi.fn()}
-      />,
+      <EntryDraftAssistant ticketId="ticket-1" date="2026-08-12" onApply={vi.fn()} />,
     );
 
     // Act
+    await user.type(
+      screen.getByLabelText(NOTE_LABEL),
+      "arreglé el bug del post_author",
+    );
     await user.click(screen.getByRole("button", { name: GENERATE_LABEL }));
 
     // Assert
@@ -67,15 +68,11 @@ describe("EntryDraftAssistant", () => {
     const onApply = vi.fn();
     const user = userEvent.setup();
     render(
-      <EntryDraftAssistant
-        sourceText="nota vaga"
-        ticketId={null}
-        date="2026-08-12"
-        onApply={onApply}
-      />,
+      <EntryDraftAssistant ticketId={null} date="2026-08-12" onApply={onApply} />,
     );
 
     // Act
+    await user.type(screen.getByLabelText(NOTE_LABEL), "nota vaga");
     await user.click(screen.getByRole("button", { name: GENERATE_LABEL }));
     await user.click(
       await screen.findByRole("button", { name: /usar en el entry/i }),
@@ -86,20 +83,36 @@ describe("EntryDraftAssistant", () => {
     expect(screen.queryByText(DRAFT.oneLiner)).not.toBeInTheDocument();
   });
 
+  test("keeps the note after applying, so a retry drafts from it again", async () => {
+    // Arrange
+    draftEntryAction.mockResolvedValue({ error: null, draft: DRAFT });
+    const user = userEvent.setup();
+    render(
+      <EntryDraftAssistant ticketId={null} date="2026-08-12" onApply={vi.fn()} />,
+    );
+
+    // Act
+    await user.type(screen.getByLabelText(NOTE_LABEL), "nota vaga");
+    await user.click(screen.getByRole("button", { name: GENERATE_LABEL }));
+    await user.click(
+      await screen.findByRole("button", { name: /usar en el entry/i }),
+    );
+
+    // Assert
+    expect(screen.getByLabelText(NOTE_LABEL)).toHaveValue("nota vaga");
+    expect(screen.getByRole("button", { name: GENERATE_LABEL })).toBeEnabled();
+  });
+
   test("copies the one-liner to the clipboard", async () => {
     // Arrange
     draftEntryAction.mockResolvedValue({ error: null, draft: DRAFT });
     const user = userEvent.setup();
     render(
-      <EntryDraftAssistant
-        sourceText="nota vaga"
-        ticketId={null}
-        date="2026-08-12"
-        onApply={vi.fn()}
-      />,
+      <EntryDraftAssistant ticketId={null} date="2026-08-12" onApply={vi.fn()} />,
     );
 
     // Act
+    await user.type(screen.getByLabelText(NOTE_LABEL), "nota vaga");
     await user.click(screen.getByRole("button", { name: GENERATE_LABEL }));
     await user.click(await screen.findByRole("button", { name: /^copiar$/i }));
 
@@ -116,15 +129,11 @@ describe("EntryDraftAssistant", () => {
     });
     const user = userEvent.setup();
     render(
-      <EntryDraftAssistant
-        sourceText="nota vaga"
-        ticketId={null}
-        date="2026-08-12"
-        onApply={vi.fn()}
-      />,
+      <EntryDraftAssistant ticketId={null} date="2026-08-12" onApply={vi.fn()} />,
     );
 
     // Act
+    await user.type(screen.getByLabelText(NOTE_LABEL), "nota vaga");
     await user.click(screen.getByRole("button", { name: GENERATE_LABEL }));
 
     // Assert
@@ -133,19 +142,28 @@ describe("EntryDraftAssistant", () => {
     ).toBeInTheDocument();
   });
 
-  test("disables the generate button while there is nothing to draft from", () => {
-    // Arrange & Act
+  test("disables the generate button while the note is empty", async () => {
+    // Arrange
+    const user = userEvent.setup();
     render(
-      <EntryDraftAssistant
-        sourceText="  "
-        ticketId={null}
-        date="2026-08-12"
-        onApply={vi.fn()}
-      />,
+      <EntryDraftAssistant ticketId={null} date="2026-08-12" onApply={vi.fn()} />,
     );
+
+    // Act
+    await user.type(screen.getByLabelText(NOTE_LABEL), "   ");
 
     // Assert
     expect(screen.getByRole("button", { name: GENERATE_LABEL })).toBeDisabled();
     expect(draftEntryAction).not.toHaveBeenCalled();
+  });
+
+  test("the note never travels with the form submit", () => {
+    // Arrange & Act
+    render(
+      <EntryDraftAssistant ticketId={null} date="2026-08-12" onApply={vi.fn()} />,
+    );
+
+    // Assert
+    expect(screen.getByLabelText(NOTE_LABEL)).not.toHaveAttribute("name");
   });
 });

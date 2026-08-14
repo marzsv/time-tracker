@@ -98,11 +98,6 @@ function EntryFields({
 
   const selectedTicket = tickets.find((candidate) => candidate.id === ticketId);
 
-  // The rough note usually goes in the long field; the short one is the
-  // fallback so the assistant also works from a one-line note.
-  const draftSource =
-    longDescription.trim() !== "" ? longDescription : shortDescription;
-
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
@@ -119,6 +114,18 @@ function EntryFields({
         <HoursField defaultValue={initialHours} />
       </div>
 
+      {/* The assistant sits above the descriptions it fills: the natural flow
+          is ticket → note → generate → review, and putting the note first
+          keeps it from being typed into the fields below by habit. */}
+      <EntryDraftAssistant
+        ticketId={selectedTicket?.id ?? null}
+        date={date}
+        onApply={(draft) => {
+          setShortDescription(draft.oneLiner);
+          setLongDescription(draft.formalDescription);
+        }}
+      />
+
       <DescriptionField
         name="shortDescription"
         label="Descripción breve"
@@ -132,20 +139,10 @@ function EntryFields({
       <DescriptionField
         name="longDescription"
         label="Descripción ampliada"
-        hint="Opcional. Escribe aquí una nota rápida de lo que hiciste y genera ambas versiones con IA."
+        hint="Opcional."
         value={longDescription}
         onValueChange={setLongDescription}
         multiline
-      />
-
-      <EntryDraftAssistant
-        sourceText={draftSource}
-        ticketId={selectedTicket?.id ?? null}
-        date={date}
-        onApply={(draft) => {
-          setShortDescription(draft.oneLiner);
-          setLongDescription(draft.formalDescription);
-        }}
       />
     </>
   );

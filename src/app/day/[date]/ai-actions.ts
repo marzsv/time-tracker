@@ -14,10 +14,6 @@ import {
   type PreviousEntry,
 } from "@/server/ai/entry-draft";
 import {
-  createTextEnhancer,
-  type EnhancementMode,
-} from "@/server/ai/text-enhancer";
-import {
   assistantHistoryStart,
   createWorkAssistant,
   type AssistantExchange,
@@ -31,11 +27,6 @@ import {
 const MISSING_KEY_ERROR =
   "Falta ANTHROPIC_API_KEY en el archivo .env para usar la mejora con IA.";
 
-export interface EnhanceResult {
-  error: string | null;
-  suggestion: string | null;
-}
-
 export interface DraftEntryResult {
   error: string | null;
   draft: EntryDraft | null;
@@ -44,27 +35,6 @@ export interface DraftEntryResult {
 export interface AskAssistantResult {
   error: string | null;
   answer: string | null;
-}
-
-/**
- * Returns a rewritten version of the text. It never writes anything: the
- * interface shows the suggestion next to the original and the user decides.
- */
-export async function enhanceDescriptionAction(
-  text: string,
-  mode: EnhancementMode,
-): Promise<EnhanceResult> {
-  const enhancer = createTextEnhancer();
-
-  if (!enhancer) {
-    return { error: MISSING_KEY_ERROR, suggestion: null };
-  }
-
-  try {
-    return { error: null, suggestion: await enhancer.enhance(text, mode) };
-  } catch (error) {
-    return { error: toActionError(error), suggestion: null };
-  }
 }
 
 /**

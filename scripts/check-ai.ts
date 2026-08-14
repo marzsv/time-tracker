@@ -6,7 +6,7 @@
  *
  * Usage:
  *   ANTHROPIC_API_KEY=sk-ant-... npm run ai:check
- *   ANTHROPIC_API_KEY=sk-ant-... npm run ai:check -- "arreglé el checkout" both
+ *   ANTHROPIC_API_KEY=sk-ant-... npm run ai:check -- "arreglé el checkout"
  *   ANTHROPIC_API_KEY=sk-ant-... npm run ai:check -- "arreglé el checkout" draft "CNG-42 · Checkout"
  *   ANTHROPIC_API_KEY=sk-ant-... npm run ai:check -- "¿qué hice la semana pasada?" ask
  *
@@ -25,12 +25,6 @@ import {
   type TicketRef,
 } from "@/server/ai/entry-draft";
 import {
-  AnthropicTextEnhancer,
-  buildEnhancementPrompt,
-  ENHANCEMENT_MODES,
-  ENHANCER_CONFIG,
-} from "@/server/ai/text-enhancer";
-import {
   AnthropicWorkAssistant,
   ASSISTANT_HISTORY_DAYS,
   assistantHistoryStart,
@@ -44,12 +38,12 @@ import { isDomainError } from "@/server/errors";
 const DEFAULT_TEXT =
   "arreglé el bug del post_author en cnet, ahora la metadata de parsely usa el autor correcto";
 
-const DEFAULT_MODE: CheckMode = "both";
+const DEFAULT_MODE: CheckMode = "draft";
 
 const EXIT_FAILURE = 1;
 
-/** The rewrite modes, the entry draft check and the work-log question check. */
-const CHECK_MODES = [...ENHANCEMENT_MODES, "draft", "ask"] as const;
+/** The entry draft check and the work-log question check. */
+const CHECK_MODES = ["draft", "ask"] as const;
 
 const DEFAULT_QUESTION = "¿En qué trabajé la semana pasada?";
 
@@ -124,6 +118,37 @@ function separator(title: string): void {
   console.log(`\n─── ${title} ${"─".repeat(Math.max(0, 60 - title.length))}`);
 }
 
+/** Exercises the entry drafter against the real API. */
+async function runDraftCheck(
+  client: Anthropic,
+  text: string,
+  ticket: TicketRef | null,
+): Promise<void> {
+  separator("PETICIÓN");
+  console.log(`model       : ${ENTRY_DRAFT_CONFIG.model}`);
+  console.log(`max_tokens  : ${ENTRY_DRAFT_CONFIG.maxTokens}`);
+  console.log(`effort      : ${ENTRY_DRAFT_CONFIG.effort}`);
+  console.log(`thinking    : por defecto (adaptativo en Opus 5)`);
+  console.log(`modo        : draft`);
+  console.log(`\nsystem:\n${ENTRY_DRAFT_CONFIG.systemPrompt}`);
+  console.log(`\nuser:\n${buildEntryDraftPrompt(text, ticket)}`);
+
+  const generator = new AnthropicEntryDraftGenerator(client);
+  const startedAt = Date.now();
+  const draft = await generator.draft(text, ticket);
+  const elapsedMs = Date.now() - startedAt;
+
+  separator("RESPUESTA");
+  console.log(`formalDescription:\n${draft.formalDescription}`);
+  console.log(
+    `\noneLiner (${draft.oneLiner.length} caracteres):\n${draft.oneLiner}`,
+  );
+
+  separator("DIAGNÓSTICO");
+  console.log(`latencia      : ${elapsedMs} ms`);
+  console.log("\n✅ La llamada real funcionó.");
+}
+
 /** Exercises the work assistant against the real API with the real database. */
 async function runAskCheck(client: Anthropic, question: string): Promise<void> {
   const today = todayCalendarDate();
@@ -172,7 +197,7 @@ async function main(): Promise<void> {
         "No hay ANTHROPIC_API_KEY.",
         "",
         "Córrelo pasándola solo a este proceso, sin guardarla en ningún archivo:",
-        '  ANTHROPIC_API_KEY=sk-ant-... npm run ai:check -- "tu texto" both',
+        '  ANTHROPIC_API_KEY=sk-ant-... npm run ai:check -- "tu texto" draft',
         "",
         "O ponla en .env si prefieres que la app la use también.",
       ].join("\n"),
@@ -183,70 +208,14 @@ async function main(): Promise<void> {
   }
 
   const { text, mode, ticket } = readArguments();
-
-  if (mode === "ask") {
-    try {
-      await runAskCheck(new Anthropic({ apiKey }), text);
-    } catch (error) {
-      reportFailure(error);
-    }
-
-    return;
-  }
-
-  const config = mode === "draft" ? ENTRY_DRAFT_CONFIG : ENHANCER_CONFIG;
-
-  separator("PETICIÓN");
-  console.log(`model       : ${config.model}`);
-  console.log(`max_tokens  : ${config.maxTokens}`);
-  console.log(`effort      : ${config.effort}`);
-  console.log(`thinking    : por defecto (adaptativo en Opus 5)`);
-  console.log(`modo        : ${mode}`);
-  console.log(`\nsystem:\n${config.systemPrompt}`);
-  console.log(
-    `\nuser:\n${
-      mode === "draft"
-        ? buildEntryDraftPrompt(text, ticket)
-        : buildEnhancementPrompt(text, mode)
-    }`,
-  );
-
   const client = new Anthropic({ apiKey });
-  const startedAt = Date.now();
 
   try {
-    if (mode === "draft") {
-      const generator = new AnthropicEntryDraftGenerator(client);
-      const draft = await generator.draft(text, ticket);
-      const elapsedMs = Date.now() - startedAt;
-
-      separator("RESPUESTA");
-      console.log(`formalDescription:\n${draft.formalDescription}`);
-      console.log(`\noneLiner (${draft.oneLiner.length} caracteres):\n${draft.oneLiner}`);
-
-      separator("DIAGNÓSTICO");
-      console.log(`latencia      : ${elapsedMs} ms`);
-      console.log("\n✅ La llamada real funcionó.");
-
-      return;
+    if (mode === "ask") {
+      await runAskCheck(client, text);
+    } else {
+      await runDraftCheck(client, text, ticket);
     }
-
-    const enhancer = new AnthropicTextEnhancer(client);
-    const outcome = await enhancer.enhanceDetailed(text, mode);
-    const elapsedMs = Date.now() - startedAt;
-
-    separator("RESPUESTA");
-    console.log(outcome.text);
-
-    separator("DIAGNÓSTICO");
-    console.log(`stop_reason   : ${outcome.stopReason}`);
-    console.log(`input tokens  : ${outcome.inputTokens}`);
-    console.log(`output tokens : ${outcome.outputTokens}`);
-    console.log(`latencia      : ${elapsedMs} ms`);
-    console.log(
-      `presupuesto   : usó ${outcome.outputTokens} de ${ENHANCER_CONFIG.maxTokens} tokens de salida`,
-    );
-    console.log("\n✅ La llamada real funcionó.");
   } catch (error) {
     reportFailure(error);
   }

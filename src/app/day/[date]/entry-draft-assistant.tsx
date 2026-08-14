@@ -3,22 +3,27 @@
 import { useState, useTransition } from "react";
 import { draftEntryAction } from "@/app/day/[date]/ai-actions";
 import { CopyButton } from "@/components/copy-button";
-import { Button, ErrorMessage } from "@/components/ui";
+import { Button, ErrorMessage, Field, Textarea } from "@/components/ui";
 import type { EntryDraft } from "@/server/ai/entry-draft";
+
+const NOTE_ROWS = 2;
 
 /**
  * Turns a rough note into the two texts an entry needs: a formal description
  * and a one-liner ready to paste into the employer's time-tracking system.
+ *
+ * The note lives here, in its own field, never in the description inputs: on
+ * the edit form those arrive pre-filled with the saved texts, so drafting from
+ * them would describe the entry's previous work instead of today's note. It
+ * has no `name` on purpose, so submitting the form never sends it.
+ *
  * The draft is only shown; nothing changes until the user applies it.
  */
 export function EntryDraftAssistant({
-  sourceText,
   ticketId,
   date,
   onApply,
 }: {
-  /** The rough note to draft from, owned by the parent form. */
-  sourceText: string;
   /**
    * Selected ticket, sent as an id: the server re-reads its key and title,
    * plus the recent entries logged on it, as drafting context.
@@ -29,13 +34,14 @@ export function EntryDraftAssistant({
   /** Called when the user accepts the draft, with both texts. */
   onApply: (draft: EntryDraft) => void;
 }) {
+  const [note, setNote] = useState("");
   const [draft, setDraft] = useState<EntryDraft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function requestDraft() {
     startTransition(async () => {
-      const result = await draftEntryAction(sourceText, ticketId, date);
+      const result = await draftEntryAction(note, ticketId, date);
       setError(result.error);
       setDraft(result.draft);
     });
@@ -43,10 +49,21 @@ export function EntryDraftAssistant({
 
   return (
     <div className="flex flex-col gap-2">
+      <Field
+        label="Nota para la IA"
+        hint="Escribe con tus palabras qué hiciste hoy; de aquí salen ambas versiones. No se guarda con el entry."
+      >
+        <Textarea
+          rows={NOTE_ROWS}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+        />
+      </Field>
+
       <button
         type="button"
         onClick={requestDraft}
-        disabled={pending || sourceText.trim() === ""}
+        disabled={pending || note.trim() === ""}
         className="self-start rounded-full border border-black/15 px-2.5 py-1 text-xs transition hover:bg-black/5 disabled:opacity-40 dark:border-white/20 dark:hover:bg-white/10"
       >
         {pending ? "Redactando…" : "✦ Generar descripción formal + one-liner"}

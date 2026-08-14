@@ -28,10 +28,13 @@ del día.
 
 ## Flujo
 
-1. El usuario selecciona el ticket y escribe una nota vaga en la "Descripción
-   ampliada" (o en la breve, si prefiere una sola línea).
+1. El usuario selecciona el ticket y escribe una nota vaga en el campo **Nota
+   para la IA**, propio del asistente. La nota nunca vive en las descripciones
+   del entry: en el formulario de edición esas llegan precargadas con los
+   textos guardados, y redactar desde ellas describiría el trabajo anterior en
+   vez de la nota de hoy. El campo no viaja con el submit ni se guarda.
 2. Pulsa **✦ Generar descripción formal + one-liner**. El cliente envía solo
-   el id del ticket y la fecha del entry; el servidor relee de la base la
+   la nota, el id del ticket y la fecha del entry; el servidor relee de la base la
    clave y el título del ticket, junto con los entries de los últimos 5 días
    registrados en **ese mismo ticket** (su descripción formal y su one-liner
    ya guardados), y todo eso se envía al modelo como contexto. Al volver la
@@ -41,15 +44,17 @@ del día.
    - La descripción formal.
    - El one-liner con su botón **Copiar** (confirma con "Copiado ✓").
 4. **Usar en el entry** vuelca el one-liner en la descripción breve y la formal
-   en la ampliada; **Descartar** cierra la tarjeta sin tocar nada.
+   en la ampliada; **Descartar** cierra la tarjeta sin tocar nada. La nota se
+   conserva en su campo, así que regenerar vuelve a partir de ella y no de la
+   salida anterior de la IA.
 5. Tras guardar, cada entry de la lista del día muestra **Copiar** junto a su
    descripción breve, para recuperar el one-liner en cualquier momento.
 
 ## Reglas
 
-- Toda salida de la IA (borrador y "Mejorar con IA" por campo) va en inglés
-  estadounidense y sin guiones dobles (em dashes ni `--`); se puntúa con comas,
-  dos puntos u oraciones separadas.
+- El borrador es la única forma de redactar un entry con IA: no hay reescritura
+  por campo. Su salida va en inglés estadounidense y sin guiones dobles (em
+  dashes ni `--`); se puntúa con comas, dos puntos u oraciones separadas.
 - La IA nunca escribe en la base de datos: solo propone; el usuario decide.
 - Se preservan identificadores técnicos y referencias a tickets tal cual; el
   modelo no inventa trabajo no descrito y evita frases vagas ("various fixes",
@@ -73,7 +78,7 @@ del día.
 - **Respuesta truncada (max_tokens)**: se trata como error; nunca se muestra
   medio borrador como si estuviera terminado.
 - **Respuesta vacía**: se trata como error.
-- **Sin texto fuente**: el botón de generar permanece deshabilitado.
+- **Nota vacía**: el botón de generar permanece deshabilitado.
 
 ## Pruebas
 
