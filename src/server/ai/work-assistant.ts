@@ -15,9 +15,14 @@ export interface WorkContextEntry {
   longDescription: string | null;
 }
 
-/** What a question produced, plus the diagnostics used to tune the request. */
-export interface AssistantOutcome {
+/** What the model produced for one question: the answer and the follow-ups. */
+export interface AssistantReply {
   answer: string;
+  suggestions: string[];
+}
+
+/** What a question produced, plus the diagnostics used to tune the request. */
+export interface AssistantOutcome extends AssistantReply {
   stopReason: string | null;
   inputTokens: number;
   outputTokens: number;
@@ -27,6 +32,7 @@ export interface AssistantOutcome {
 export interface AssistantExchange {
   question: string;
   answer: string;
+  suggestions?: string[];
 }
 
 /**
@@ -40,7 +46,7 @@ export interface WorkAssistant {
     history: AssistantExchange[],
     entries: WorkContextEntry[],
     today: Date,
-  ): Promise<string>;
+  ): Promise<AssistantReply>;
 }
 
 /**
@@ -79,6 +85,16 @@ const MAX_TOKENS = 8192;
  */
 const EFFORT = "medium";
 
+/**
+ * The line that separates the visible answer from the machine-read follow-up
+ * suggestions in the model's raw text. Chosen to be a string no real answer
+ * about a work log would ever contain.
+ */
+export const FOLLOW_UP_MARKER = "FOLLOW_UP_QUESTIONS:";
+
+/** How many follow-up chips the interface offers; extras are model noise. */
+const MAX_FOLLOW_UP_SUGGESTIONS = 3;
+
 const SYSTEM_PROMPT = [
   "You answer a software consultant's questions about their own work log.",
   "The log provided with each question is the only source of truth: never invent entries, tickets, projects, or hours that are not in it.",
@@ -90,6 +106,8 @@ const SYSTEM_PROMPT = [
   "Answer in the language the question is written in.",
   "Be concise: a short paragraph or a brief list, with no preamble and no closing offer of more help.",
   "Never use em dashes or double hyphens; use commas, colons, or separate sentences instead.",
+  `After the answer, end with one final line: the literal marker ${FOLLOW_UP_MARKER} followed by a JSON array of 2 or 3 short follow-up questions the consultant could plausibly ask next, answerable from the log and written in the language of their question.`,
+  "The marker line is machine-read and never shown as part of the answer: add it even when you decline a question, suggesting questions the log can answer, and output nothing after it.",
 ].join(" ");
 
 /**
@@ -219,6 +237,45 @@ export function buildAssistantMessages(
   return messages;
 }
 
+/**
+ * Splits the model's raw text into the visible answer and the suggested
+ * follow-ups. Prompt contracts drift, so a missing or malformed marker line
+ * degrades to an answer without suggestions, never to a broken answer.
+ */
+export function parseAssistantReply(text: string): AssistantReply {
+  const markerIndex = text.lastIndexOf(FOLLOW_UP_MARKER);
+
+  if (markerIndex === -1) {
+    return { answer: text.trim(), suggestions: [] };
+  }
+
+  const answer = text.slice(0, markerIndex).trim();
+  const trailer = text.slice(markerIndex + FOLLOW_UP_MARKER.length).trim();
+
+  return { answer, suggestions: parseSuggestions(trailer) };
+}
+
+/** Reads the marker's JSON array, treating anything malformed as no suggestions. */
+function parseSuggestions(trailer: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(trailer);
+
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed
+      .filter(
+        (item): item is string =>
+          typeof item === "string" && item.trim() !== "",
+      )
+      .map((item) => item.trim())
+      .slice(0, MAX_FOLLOW_UP_SUGGESTIONS);
+  } catch {
+    return [];
+  }
+}
+
 /** The request the assistant sends, for display in the diagnostic script. */
 export const WORK_ASSISTANT_CONFIG = {
   model: MODEL,
@@ -238,10 +295,10 @@ export class AnthropicWorkAssistant implements WorkAssistant {
     history: AssistantExchange[],
     entries: WorkContextEntry[],
     today: Date,
-  ): Promise<string> {
+  ): Promise<AssistantReply> {
     const outcome = await this.askDetailed(question, history, entries, today);
 
-    return outcome.answer;
+    return { answer: outcome.answer, suggestions: outcome.suggestions };
   }
 
   /** Same call as `ask`, returning the response metadata alongside the answer. */
@@ -299,9 +356,9 @@ export class AnthropicWorkAssistant implements WorkAssistant {
       );
     }
 
-    const answer = extractMessageText(message);
+    const reply = parseAssistantReply(extractMessageText(message));
 
-    if (answer === "") {
+    if (reply.answer === "") {
       throw new DomainError(
         "AI_REQUEST_FAILED",
         "El servicio de IA devolvió una respuesta vacía.",
@@ -309,7 +366,7 @@ export class AnthropicWorkAssistant implements WorkAssistant {
     }
 
     return {
-      answer,
+      ...reply,
       stopReason: message.stop_reason,
       inputTokens: message.usage.input_tokens,
       outputTokens: message.usage.output_tokens,

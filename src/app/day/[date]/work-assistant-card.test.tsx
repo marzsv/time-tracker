@@ -69,6 +69,7 @@ describe("WorkAssistantCard", () => {
     vi.mocked(askWorkAssistantAction).mockResolvedValue({
       error: null,
       answer: "40h esta semana.",
+      suggestions: [],
     });
     const user = userEvent.setup();
     render(<WorkAssistantCard />);
@@ -123,6 +124,63 @@ describe("WorkAssistantCard", () => {
         name: "¿En qué trabajé la semana pasada?",
       }),
     ).toBeInTheDocument();
+  });
+
+  test("offers the personalised chips the server computed", async () => {
+    // Arrange & Act
+    render(
+      <WorkAssistantCard initialSuggestions={["¿En qué quedó CNG-42?"]} />,
+    );
+
+    // Assert: the personalised chip replaces the fixed defaults.
+    expect(
+      await screen.findByRole("button", { name: "¿En qué quedó CNG-42?" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: "¿En qué trabajé la semana pasada?",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  test("offers the follow-ups of the last answer and asks one on click", async () => {
+    // Arrange
+    vi.mocked(askWorkAssistantAction)
+      .mockResolvedValueOnce({
+        error: null,
+        answer: "Trabajaste en cnet.",
+        suggestions: ["¿Cuántas horas fueron?"],
+      })
+      .mockResolvedValueOnce({
+        error: null,
+        answer: "Fueron 40h.",
+        suggestions: [],
+      });
+    const user = userEvent.setup();
+    render(<WorkAssistantCard />);
+
+    // Act: ask, then follow up through the suggested chip.
+    await user.type(screen.getByLabelText(QUESTION_LABEL), "¿Qué hice?");
+    await user.click(screen.getByRole("button", { name: /Preguntar/ }));
+    await user.click(
+      await screen.findByRole("button", { name: "¿Cuántas horas fueron?" }),
+    );
+
+    // Assert: the chip's question was sent with the thread and then consumed.
+    expect(await screen.findByText("Fueron 40h.")).toBeInTheDocument();
+    expect(askWorkAssistantAction).toHaveBeenLastCalledWith(
+      "¿Cuántas horas fueron?",
+      [
+        {
+          question: "¿Qué hice?",
+          answer: "Trabajaste en cnet.",
+          suggestions: ["¿Cuántas horas fueron?"],
+        },
+      ],
+    );
+    expect(
+      screen.queryByRole("button", { name: "¿Cuántas horas fueron?" }),
+    ).not.toBeInTheDocument();
   });
 
   test("empties the input as soon as the question is sent", async () => {

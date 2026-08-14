@@ -7,7 +7,9 @@ import {
   buildAssistantMessages,
   buildAssistantPrompt,
   buildWorkContext,
+  FOLLOW_UP_MARKER,
   MAX_HISTORY_EXCHANGES,
+  parseAssistantReply,
   WORK_ASSISTANT_CONFIG,
   type AssistantExchange,
   type WorkContextEntry,
@@ -174,6 +176,68 @@ describe("buildAssistantMessages", () => {
   });
 });
 
+describe("parseAssistantReply", () => {
+  test("splits the answer from the follow-ups on the marker line", () => {
+    // Arrange
+    const text = `Trabajaste 40h en cnet.\n\n${FOLLOW_UP_MARKER} ["¿Y la semana anterior?", "¿En qué proyecto fue?"]`;
+
+    // Act
+    const reply = parseAssistantReply(text);
+
+    // Assert
+    expect(reply.answer).toBe("Trabajaste 40h en cnet.");
+    expect(reply.suggestions).toEqual([
+      "¿Y la semana anterior?",
+      "¿En qué proyecto fue?",
+    ]);
+  });
+
+  test("returns the whole text as the answer when the marker is missing", () => {
+    // Arrange & Act
+    const reply = parseAssistantReply("Trabajaste 40h en cnet.");
+
+    // Assert
+    expect(reply.answer).toBe("Trabajaste 40h en cnet.");
+    expect(reply.suggestions).toEqual([]);
+  });
+
+  test("degrades a malformed trailer to no suggestions, never a broken answer", () => {
+    // Arrange & Act
+    const reply = parseAssistantReply(
+      `Trabajaste 40h.\n${FOLLOW_UP_MARKER} not json at all`,
+    );
+
+    // Assert
+    expect(reply.answer).toBe("Trabajaste 40h.");
+    expect(reply.suggestions).toEqual([]);
+  });
+
+  test("drops blank or non-string items and caps the list", () => {
+    // Arrange
+    const trailer = JSON.stringify(["  ", 4, "una", "dos", "tres", "cuatro"]);
+
+    // Act
+    const reply = parseAssistantReply(
+      `Respuesta.\n${FOLLOW_UP_MARKER} ${trailer}`,
+    );
+
+    // Assert
+    expect(reply.suggestions).toEqual(["una", "dos", "tres"]);
+  });
+
+  test("splits on the last marker when the answer itself mentions it", () => {
+    // Arrange
+    const text = `La línea ${FOLLOW_UP_MARKER} es interna.\n${FOLLOW_UP_MARKER} ["¿Algo más?"]`;
+
+    // Act
+    const reply = parseAssistantReply(text);
+
+    // Assert
+    expect(reply.answer).toBe(`La línea ${FOLLOW_UP_MARKER} es interna.`);
+    expect(reply.suggestions).toEqual(["¿Algo más?"]);
+  });
+});
+
 describe("assistantHistoryStart", () => {
   test("reaches the configured number of days back", () => {
     // Arrange & Act
@@ -195,7 +259,7 @@ describe("AnthropicWorkAssistant", () => {
     const assistant = new AnthropicWorkAssistant(buildClient(create));
 
     // Act
-    const answer = await assistant.ask(
+    const reply = await assistant.ask(
       "¿Qué hice la semana pasada?",
       [],
       [buildEntry()],
@@ -203,7 +267,38 @@ describe("AnthropicWorkAssistant", () => {
     );
 
     // Assert
-    expect(answer).toBe("La semana pasada trabajaste en cnet.");
+    expect(reply.answer).toBe("La semana pasada trabajaste en cnet.");
+    expect(reply.suggestions).toEqual([]);
+  });
+
+  test("separates the suggested follow-ups from the visible answer", async () => {
+    // Arrange
+    const create = vi.fn().mockResolvedValue(
+      buildMessage(
+        `Trabajaste en cnet.\n${FOLLOW_UP_MARKER} ["¿Cuántas horas fueron?"]`,
+      ),
+    );
+    const assistant = new AnthropicWorkAssistant(buildClient(create));
+
+    // Act
+    const reply = await assistant.ask("¿Qué hice?", [], [buildEntry()], TODAY);
+
+    // Assert
+    expect(reply.answer).toBe("Trabajaste en cnet.");
+    expect(reply.suggestions).toEqual(["¿Cuántas horas fueron?"]);
+  });
+
+  test("treats a reply that only carries the marker as an empty answer", async () => {
+    // Arrange
+    const create = vi.fn().mockResolvedValue(
+      buildMessage(`${FOLLOW_UP_MARKER} ["¿Qué hice ayer?"]`),
+    );
+    const assistant = new AnthropicWorkAssistant(buildClient(create));
+
+    // Act & Assert
+    await expect(assistant.ask("pregunta", [], [], TODAY)).rejects.toMatchObject({
+      code: "AI_REQUEST_FAILED",
+    });
   });
 
   test("sends the log and the question in the user turn", async () => {
@@ -333,5 +428,6 @@ describe("AnthropicWorkAssistant", () => {
     expect(WORK_ASSISTANT_CONFIG.systemPrompt).toContain(
       "unrelated to the consultant's work log, decline briefly",
     );
+    expect(WORK_ASSISTANT_CONFIG.systemPrompt).toContain(FOLLOW_UP_MARKER);
   });
 });

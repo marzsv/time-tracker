@@ -40,6 +40,10 @@ import { buildMonthForecast } from "@/lib/forecast";
 import { formatCents } from "@/lib/money";
 import { buildMonthBurnup } from "@/lib/month-burnup";
 import { prisma } from "@/lib/prisma";
+import {
+  buildSuggestedQuestions,
+  suggestionLookbackStart,
+} from "@/lib/suggested-questions";
 import { buildWeekSummary } from "@/lib/week-summary";
 import {
   countWorkingDaysPerWeek,
@@ -134,6 +138,7 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
 
   const week = weekPeriodOf(date);
   const month = monthPeriodOf(date);
+  const today = todayCalendarDate();
 
   const [
     entries,
@@ -145,6 +150,7 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
     previousDay,
     settings,
     client,
+    suggestionEntries,
   ] = await Promise.all([
     listEntriesForDay(prisma, date),
     getDayTotalMinutes(prisma, date),
@@ -155,6 +161,10 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
     findPreviousDayWithEntries(prisma, date),
     getSettings(prisma),
     findDefaultClient(prisma),
+    // Chip heuristics read from today backwards, not from the viewed day: the
+    // questions they suggest ("this month", the active ticket) resolve against
+    // today no matter which day is on screen.
+    listEntriesForRange(prisma, suggestionLookbackStart(today), today),
   ]);
 
   const { worksWeekends } = settings;
@@ -232,7 +242,16 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
       minutes: entry.minutes,
     })),
     worksWeekends,
-    todayCalendarDate(),
+    today,
+  );
+
+  const assistantSuggestions = buildSuggestedQuestions(
+    suggestionEntries.map((entry) => ({
+      date: entry.date,
+      minutes: entry.minutes,
+      project: entry.ticket.epic.project.name,
+      ticketLabel: entry.ticket.jiraKey ?? entry.ticket.title,
+    })),
   );
 
   return (
@@ -325,9 +344,12 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
 
                   return (
                     <li key={entry.id} className="py-3">
-                      <div className="flex items-start justify-between gap-4">
+                      {/* Baseline alignment: the title, the copy chip and the
+                          delete action have different paddings and font sizes,
+                          so only their text baselines can share one line. */}
+                      <div className="flex items-baseline justify-between gap-4">
                         <div className="min-w-0">
-                          <div className="flex items-start gap-2">
+                          <div className="flex items-baseline gap-2">
                             <p className="text-sm font-medium">
                               {entry.shortDescription}
                             </p>
@@ -477,7 +499,7 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
           <MonthCalendar
             selectedDate={date}
             summaries={monthSummaries}
-            todayKey={formatCalendarDate(todayCalendarDate())}
+            todayKey={formatCalendarDate(today)}
             worksWeekends={worksWeekends}
           />
         </div>
@@ -486,7 +508,7 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
             unpredictable, so it grows below everything instead of pushing a
             column out of balance. */}
         <div className="lg:col-span-3">
-          <WorkAssistantCard />
+          <WorkAssistantCard initialSuggestions={assistantSuggestions} />
         </div>
       </div>
     </>

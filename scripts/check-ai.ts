@@ -180,6 +180,14 @@ async function runAskCheck(client: Anthropic, question: string): Promise<void> {
   separator("RESPUESTA");
   console.log(outcome.answer);
 
+  if (outcome.suggestions.length > 0) {
+    console.log("\nseguimientos sugeridos:");
+
+    for (const suggestion of outcome.suggestions) {
+      console.log(`- ${suggestion}`);
+    }
+  }
+
   separator("DIAGNÓSTICO");
   console.log(`stop_reason   : ${outcome.stopReason}`);
   console.log(`input tokens  : ${outcome.inputTokens}`);

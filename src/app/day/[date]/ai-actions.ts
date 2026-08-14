@@ -35,6 +35,8 @@ export interface DraftEntryResult {
 export interface AskAssistantResult {
   error: string | null;
   answer: string | null;
+  /** Follow-up questions the model proposed; empty when it offered none. */
+  suggestions: string[];
 }
 
 /**
@@ -105,7 +107,7 @@ export async function askWorkAssistantAction(
   const assistant = createWorkAssistant();
 
   if (!assistant) {
-    return { error: MISSING_KEY_ERROR, answer: null };
+    return { error: MISSING_KEY_ERROR, answer: null, suggestions: [] };
   }
 
   try {
@@ -116,16 +118,19 @@ export async function askWorkAssistantAction(
       today,
     );
 
+    const reply = await assistant.ask(
+      question,
+      history,
+      entries.map(toWorkContextEntry),
+      today,
+    );
+
     return {
       error: null,
-      answer: await assistant.ask(
-        question,
-        history,
-        entries.map(toWorkContextEntry),
-        today,
-      ),
+      answer: reply.answer,
+      suggestions: reply.suggestions,
     };
   } catch (error) {
-    return { error: toActionError(error), answer: null };
+    return { error: toActionError(error), answer: null, suggestions: [] };
   }
 }

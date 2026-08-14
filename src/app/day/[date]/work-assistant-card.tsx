@@ -10,14 +10,8 @@ import {
 import { askWorkAssistantAction } from "@/app/day/[date]/ai-actions";
 import { CopyButton } from "@/components/copy-button";
 import { Button, Card, ErrorMessage, Textarea } from "@/components/ui";
+import { DEFAULT_SUGGESTED_QUESTIONS } from "@/lib/suggested-questions";
 import type { AssistantExchange } from "@/server/ai/work-assistant";
-
-/** Shortcuts for the questions the assistant exists to answer. */
-const SUGGESTED_QUESTIONS = [
-  "¿En qué trabajé la semana pasada?",
-  "Dame un resumen de esta semana",
-  "¿Cuántas horas llevo este mes y en qué proyectos?",
-] as const;
 
 /**
  * Where the conversation survives reloads and day-to-day navigation. Local
@@ -44,6 +38,19 @@ function safeReadRaw(): string | null {
   }
 }
 
+/** Keeps only well-formed follow-ups; anything else reads as "no suggestions". */
+function sanitizeSuggestions(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+
+  const suggestions = value.filter(
+    (item): item is string => typeof item === "string" && item.trim() !== "",
+  );
+
+  return suggestions.length > 0 ? suggestions : undefined;
+}
+
 /** Parses a saved conversation, tolerating absent or corrupted storage. */
 function parseConversation(raw: string | null): AssistantExchange[] {
   if (!raw) {
@@ -57,13 +64,19 @@ function parseConversation(raw: string | null): AssistantExchange[] {
       return EMPTY_CONVERSATION;
     }
 
-    return parsed.filter(
-      (item): item is AssistantExchange =>
-        typeof item === "object" &&
-        item !== null &&
-        typeof (item as AssistantExchange).question === "string" &&
-        typeof (item as AssistantExchange).answer === "string",
-    );
+    return parsed
+      .filter(
+        (item): item is AssistantExchange =>
+          typeof item === "object" &&
+          item !== null &&
+          typeof (item as AssistantExchange).question === "string" &&
+          typeof (item as AssistantExchange).answer === "string",
+      )
+      .map((item) => ({
+        question: item.question,
+        answer: item.answer,
+        suggestions: sanitizeSuggestions(item.suggestions),
+      }));
   } catch {
     return EMPTY_CONVERSATION;
   }
@@ -118,13 +131,52 @@ function saveConversation(next: AssistantExchange[]): void {
   }
 }
 
+/** The tappable question chips, shared by the empty state and the follow-ups. */
+function SuggestionChips({
+  suggestions,
+  disabled,
+  onPick,
+  className,
+}: {
+  suggestions: readonly string[];
+  disabled: boolean;
+  onPick: (question: string) => void;
+  className?: string;
+}) {
+  return (
+    <div className={`flex flex-wrap gap-2 ${className ?? ""}`}>
+      {suggestions.map((suggestion) => (
+        <button
+          key={suggestion}
+          type="button"
+          disabled={disabled}
+          onClick={() => onPick(suggestion)}
+          className="rounded-full border border-black/15 px-2.5 py-1 text-xs transition hover:bg-black/5 disabled:opacity-40 dark:border-white/20 dark:hover:bg-white/10"
+        >
+          {suggestion}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+interface WorkAssistantCardProps {
+  /**
+   * Empty-state chips personalised server-side from the recent log. The fixed
+   * defaults cover their absence, so the card also works standalone.
+   */
+  initialSuggestions?: string[];
+}
+
 /**
  * A conversation with the AI about the recent work log. Each question is sent
  * with the exchanges already answered, so follow-ups ("¿y la semana anterior?")
  * keep their thread. The thread persists across reloads until the user starts
  * a new conversation. Read-only: asking never changes any data.
  */
-export function WorkAssistantCard() {
+export function WorkAssistantCard({
+  initialSuggestions,
+}: WorkAssistantCardProps) {
   const exchanges = useSyncExternalStore(
     subscribeToConversation,
     readConversation,
@@ -166,9 +218,15 @@ export function WorkAssistantCard() {
       const answer = result.answer;
 
       if (answer) {
+        // An empty list is stored as an absent field, keeping old and new
+        // saved conversations shaped the same.
         saveConversation([
           ...readConversation(),
-          { question: trimmed, answer },
+          {
+            question: trimmed,
+            answer,
+            suggestions: sanitizeSuggestions(result.suggestions),
+          },
         ]);
       } else {
         // A failed question returns to the input so retrying is one click,
@@ -186,6 +244,17 @@ export function WorkAssistantCard() {
   }
 
   const hasConversation = exchanges.length > 0 || pendingQuestion !== null;
+
+  const emptyStateSuggestions =
+    initialSuggestions && initialSuggestions.length > 0
+      ? initialSuggestions
+      : DEFAULT_SUGGESTED_QUESTIONS;
+
+  // The follow-ups of the newest answer, hidden while the next one is on its
+  // way: they belong to the state of the conversation, not to its history.
+  const lastExchange = exchanges[exchanges.length - 1];
+  const followUpSuggestions =
+    pendingQuestion === null ? (lastExchange?.suggestions ?? []) : [];
 
   return (
     <Card
@@ -230,21 +299,22 @@ export function WorkAssistantCard() {
               <p className="self-start text-sm opacity-60">Pensando…</p>
             </div>
           ) : null}
+
+          {followUpSuggestions.length > 0 ? (
+            <SuggestionChips
+              suggestions={followUpSuggestions}
+              disabled={pending}
+              onPick={ask}
+            />
+          ) : null}
         </div>
       ) : (
-        <div className="mb-3 flex flex-wrap gap-2">
-          {SUGGESTED_QUESTIONS.map((suggestion) => (
-            <button
-              key={suggestion}
-              type="button"
-              disabled={pending}
-              onClick={() => ask(suggestion)}
-              className="rounded-full border border-black/15 px-2.5 py-1 text-xs transition hover:bg-black/5 disabled:opacity-40 dark:border-white/20 dark:hover:bg-white/10"
-            >
-              {suggestion}
-            </button>
-          ))}
-        </div>
+        <SuggestionChips
+          suggestions={emptyStateSuggestions}
+          disabled={pending}
+          onPick={ask}
+          className="mb-3"
+        />
       )}
 
       <form
