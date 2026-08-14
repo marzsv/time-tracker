@@ -63,6 +63,14 @@ import { listTickets } from "@/server/tickets";
 
 const PERCENT_SCALE = 100;
 
+/**
+ * Shared `name` of every <details> holding an entry form, add or edit: details
+ * with the same name form a native exclusive accordion, so opening one folds
+ * the others. Two identical field sets on screen invite typing into the wrong
+ * one, which is how a note once drafted against the wrong entry.
+ */
+const ENTRY_FORM_ACCORDION = "entry-form";
+
 export async function generateMetadata({
   params,
 }: PageProps<"/day/[date]">) {
@@ -348,7 +356,7 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
                       </div>
 
                       {isLocked ? null : (
-                        <details className="mt-2">
+                        <details name={ENTRY_FORM_ACCORDION} className="mt-2">
                           <summary className="cursor-pointer text-xs opacity-70 hover:opacity-100">
                             Editar
                           </summary>
@@ -384,11 +392,15 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
                 </Link>
                 .
               </EmptyState>
-            ) : dayGoalMet ? (
-              <details>
+            ) : entries.length > 0 ? (
+              // Folded as soon as the day has an entry, and in the same
+              // accordion group as the edit panels: only one entry form is
+              // ever expanded on the page.
+              <details name={ENTRY_FORM_ACCORDION}>
                 <summary className="cursor-pointer text-sm opacity-70 transition hover:opacity-100">
-                  El día ya suma {formatHours(totalMinutes)} h — agregar otro
-                  entry
+                  {dayGoalMet
+                    ? `El día ya suma ${formatHours(totalMinutes)} h — agregar otro entry`
+                    : "Agregar otro entry"}
                 </summary>
                 <div className="mt-4">
                   <AddEntryForm
