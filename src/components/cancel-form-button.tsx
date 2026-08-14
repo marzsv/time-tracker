@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * Discards an in-progress edit: resets the form to its server-rendered values
- * and folds the enclosing <details> panel back up. Assumes every edit form in
- * the app opens inside a <details>; forms with React-controlled fields must
- * also remount them via `onCancel`, because a native reset cannot reach state.
+ * Discards a form's in-progress input: resets the fields to their
+ * server-rendered values and, when the form lives inside a <details> panel,
+ * folds it back up. Forms with React-controlled fields must also remount them
+ * via `onCancel`, because a native reset cannot reach state.
  */
-export function CancelEditButton({ onCancel }: { onCancel?: () => void }) {
+export function CancelFormButton({ onCancel }: { onCancel?: () => void }) {
   return (
     <button
       type="reset"

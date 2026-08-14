@@ -13,7 +13,7 @@ import {
   TicketCombobox,
   type TicketOption,
 } from "@/app/day/[date]/ticket-combobox";
-import { CancelEditButton } from "@/components/cancel-edit-button";
+import { CancelFormButton } from "@/components/cancel-form-button";
 import { TransientNotice } from "@/components/transient-notice";
 import { Button, ErrorMessage, Field, Input } from "@/components/ui";
 import {
@@ -162,6 +162,10 @@ export function AddEntryForm({
     EMPTY_ACTION_STATE,
   );
 
+  // Canceling remounts the controlled fields back to empty, the same trick the
+  // edit form uses: a native reset cannot reach React state.
+  const [formVersion, setFormVersion] = useState(0);
+
   return (
     // Remounting on each success clears the fields for the next entry.
     <form
@@ -172,6 +176,7 @@ export function AddEntryForm({
       <input type="hidden" name="date" value={date} />
 
       <EntryFields
+        key={formVersion}
         date={date}
         tickets={tickets}
         recentTicketIds={recentTicketIds}
@@ -188,6 +193,9 @@ export function AddEntryForm({
         <Button type="submit" disabled={pending}>
           {pending ? "Guardando…" : "Agregar entry"}
         </Button>
+        <CancelFormButton
+          onCancel={() => setFormVersion((version) => version + 1)}
+        />
         <TransientNotice trigger={state.succeeded}>
           Entry agregado.
         </TransientNotice>
@@ -247,7 +255,7 @@ export function EditEntryForm({
         <Button type="submit" variant="secondary" disabled={pending}>
           {pending ? "Guardando…" : "Guardar cambios"}
         </Button>
-        <CancelEditButton
+        <CancelFormButton
           onCancel={() => setFormVersion((version) => version + 1)}
         />
         <TransientNotice trigger={state.succeeded}>

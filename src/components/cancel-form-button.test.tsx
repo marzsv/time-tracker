@@ -2,24 +2,24 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
-import { CancelEditButton } from "@/components/cancel-edit-button";
+import { CancelFormButton } from "@/components/cancel-form-button";
 
 const ORIGINAL_TITLE = "Original title";
 
-/** The button as it lives in the app: a form opened inside a <details>. */
+/** The button as it lives in the edit forms: inside a <details> panel. */
 function renderInsideDetails(onCancel?: () => void) {
   render(
     <details open data-testid="panel">
       <summary>Editar</summary>
       <form>
         <input name="title" defaultValue={ORIGINAL_TITLE} aria-label="Título" />
-        <CancelEditButton onCancel={onCancel} />
+        <CancelFormButton onCancel={onCancel} />
       </form>
     </details>,
   );
 }
 
-describe("CancelEditButton", () => {
+describe("CancelFormButton", () => {
   test("folds the enclosing details panel back up", async () => {
     // Arrange
     const user = userEvent.setup();
@@ -58,5 +58,25 @@ describe("CancelEditButton", () => {
 
     // Assert
     expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  test("works without an enclosing details panel", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    render(
+      <form>
+        <input name="title" defaultValue={ORIGINAL_TITLE} aria-label="Título" />
+        <CancelFormButton />
+      </form>,
+    );
+    const titleInput = screen.getByLabelText("Título");
+    await user.clear(titleInput);
+    await user.type(titleInput, "Edited title");
+
+    // Act
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    // Assert
+    expect(titleInput).toHaveValue(ORIGINAL_TITLE);
   });
 });
