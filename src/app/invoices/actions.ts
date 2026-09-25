@@ -10,10 +10,10 @@ import {
   succeeded,
   toActionError,
 } from "@/server/action-result";
+import { getDefaultClient } from "@/server/client";
 import {
   createInvoiceDraft,
   deleteInvoiceDraft,
-  getDefaultClient,
   type InvoiceMonthPreview,
   issueInvoice,
   voidInvoice,

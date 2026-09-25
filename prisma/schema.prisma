@@ -32,18 +32,22 @@ model Issuer {
 /// A billed customer. Only one exists in v1, but it is modelled as an entity so
 /// that adding a second one does not require migrating Project and Invoice.
 model Client {
-  id              String    @id @default(cuid())
-  name            String
-  addressLines    String
-  city            String
-  country         String
-  taxId           String    @unique
-  hourlyRateCents Int
-  currency        String    @default("USD")
-  projects        Project[]
-  invoices        Invoice[]
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  id               String    @id @default(cuid())
+  name             String
+  addressLines     String
+  city             String
+  country          String
+  taxId            String    @unique
+  hourlyRateCents  Int
+  currency         String    @default("USD")
+  /// How many months after the month worked the client pays: with 1, August's
+  /// hours are paid in September. Invoices keep the month worked (that is what
+  /// the client sees on the document); the payment month is derived from this.
+  paymentLagMonths Int       @default(0)
+  projects         Project[]
+  invoices         Invoice[]
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 }
 
 /// A brand or line of work within a client (cnet, zdnet, pcmag, ...).

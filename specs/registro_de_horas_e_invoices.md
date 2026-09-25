@@ -57,6 +57,7 @@ El cliente al que se le factura.
 | `taxId` | Identificador fiscal (RUC u equivalente) |
 | `hourlyRate` | Tarifa por hora acordada |
 | `currency` | Moneda de la tarifa |
+| `paymentLagMonths` | Meses entre el mes trabajado y el mes en que se cobra. Por defecto **0**. Ver `desfase_de_cobro.md` |
 
 > En v1 existe un único cliente (Coderfull, S.A.). Se modela como entidad —y no como configuración— para que dar de alta un segundo cliente sea agregar una pantalla y no migrar `Project` e `Invoice`. La interfaz de v1 no muestra selector de cliente: asume el único existente.
 
@@ -161,6 +162,7 @@ Gana el primer candidato que nombre un proyecto conocido. El campo `Brand` va pr
     2. **Cuánto se aparta cada mes de uno promedio** — barras divergentes centradas en cero. Es donde el déficit se ve, porque la escala ya no está dominada por el monto absoluto.
 
     Además se nombra por escrito cuál es el mes más flojo y por cuánto, para que la información no dependa solo del color.
+17. **El mes de cobro se deriva del cliente, no se guarda.** Cada monto proyectado o facturado nombra el mes en que se espera cobrarlo: mes trabajado más el desfase del cliente. La invoice sigue cubriendo el mes trabajado y su PDF no cambia. Detalle en `desfase_de_cobro.md`.
 
 ---
 
@@ -257,6 +259,6 @@ El documento reproduce la estructura ya en uso:
 
 - Autenticación y multiusuario: la aplicación corre localmente para un solo usuario.
 - Múltiples monedas dentro de una misma invoice.
-- Pagos, cobros y conciliación.
+- Registro de pagos y conciliación. (El *mes esperado* de cobro sí está modelado; ver `desfase_de_cobro.md`.)
 - Sincronización bidireccional con Jira (la importación es unidireccional).
 - Reportes analíticos más allá de los totales por periodo.

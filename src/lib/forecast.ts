@@ -7,6 +7,7 @@ import {
 } from "@/lib/calendar";
 import { DEFAULT_ENTRY_MINUTES } from "@/lib/constants";
 import { calculateAmountCents } from "@/lib/money";
+import { formatPaymentMonth } from "@/lib/payment-schedule";
 import { isWorkingDay } from "@/lib/work-week";
 
 /**
@@ -24,6 +25,11 @@ export interface MonthForecast {
   label: string;
   /** Abbreviated label for the chart axis, e.g. "ago". */
   shortLabel: string;
+  /**
+   * The month the client is expected to pay this one, e.g. "Septiembre de
+   * 2026". Equal to `label` while the client pays the same month it is billed.
+   */
+  paymentLabel: string;
   workingDays: number;
   expectedMinutes: number;
   expectedCents: number;
@@ -60,6 +66,7 @@ export function buildMonthForecast(
   month: number,
   worksWeekends: boolean,
   hourlyRateCents: number,
+  paymentLagMonths: number,
 ): MonthForecast {
   const period = buildMonthPeriod(year, month);
   const workingDays = countWorkingDays(period, worksWeekends);
@@ -70,6 +77,7 @@ export function buildMonthForecast(
     month,
     label: formatFriendlyMonth(period.start),
     shortLabel: formatShortMonth(period.start),
+    paymentLabel: formatPaymentMonth(year, month, paymentLagMonths),
     workingDays,
     expectedMinutes,
     expectedCents: calculateAmountCents(expectedMinutes, hourlyRateCents),
@@ -86,6 +94,7 @@ export function buildForecastSeries(
   monthCount: number,
   worksWeekends: boolean,
   hourlyRateCents: number,
+  paymentLagMonths: number,
 ): MonthForecast[] {
   const firstOfMonth = monthPeriodOf(from).start;
 
@@ -103,6 +112,7 @@ export function buildForecastSeries(
       month.getUTCMonth() + 1,
       worksWeekends,
       hourlyRateCents,
+      paymentLagMonths,
     );
   });
 }

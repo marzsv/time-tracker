@@ -15,6 +15,9 @@ const WEEKDAYS_ONLY = false;
 /** $30.00 per hour, the rate the seed configures. */
 const HOURLY_RATE_CENTS = 3000;
 
+/** The client pays the month after the one worked. */
+const PAYMENT_LAG_MONTHS = 1;
+
 // August 2026 runs Saturday the 1st to Monday the 31st: 21 weekdays, 31 days.
 const AUGUST_2026_YEAR = 2026;
 const AUGUST_2026_MONTH = 8;
@@ -62,6 +65,7 @@ describe("buildMonthForecast", () => {
       AUGUST_2026_MONTH,
       WEEKDAYS_ONLY,
       HOURLY_RATE_CENTS,
+      PAYMENT_LAG_MONTHS,
     );
 
     // Assert
@@ -75,6 +79,28 @@ describe("buildMonthForecast", () => {
     expect(forecast.shortLabel).toBe("ago");
   });
 
+  test("names the month the client is expected to pay it", () => {
+    // Arrange & Act
+    const paidLater = buildMonthForecast(
+      AUGUST_2026_YEAR,
+      AUGUST_2026_MONTH,
+      WEEKDAYS_ONLY,
+      HOURLY_RATE_CENTS,
+      PAYMENT_LAG_MONTHS,
+    );
+    const paidSameMonth = buildMonthForecast(
+      AUGUST_2026_YEAR,
+      AUGUST_2026_MONTH,
+      WEEKDAYS_ONLY,
+      HOURLY_RATE_CENTS,
+      0,
+    );
+
+    // Assert
+    expect(paidLater.paymentLabel).toBe("Septiembre de 2026");
+    expect(paidSameMonth.paymentLabel).toBe(paidSameMonth.label);
+  });
+
   test("grows with the working week", () => {
     // Arrange
     const weekdaysOnly = buildMonthForecast(
@@ -82,6 +108,7 @@ describe("buildMonthForecast", () => {
       AUGUST_2026_MONTH,
       WEEKDAYS_ONLY,
       HOURLY_RATE_CENTS,
+      PAYMENT_LAG_MONTHS,
     );
 
     // Act
@@ -90,6 +117,7 @@ describe("buildMonthForecast", () => {
       AUGUST_2026_MONTH,
       WORKS_WEEKENDS,
       HOURLY_RATE_CENTS,
+      PAYMENT_LAG_MONTHS,
     );
 
     // Assert
@@ -108,6 +136,7 @@ describe("buildForecastSeries", () => {
       MONTHS_PER_YEAR,
       WEEKDAYS_ONLY,
       HOURLY_RATE_CENTS,
+      PAYMENT_LAG_MONTHS,
     );
 
     // Assert
@@ -128,6 +157,7 @@ describe("buildForecastSeries", () => {
       3,
       WEEKDAYS_ONLY,
       HOURLY_RATE_CENTS,
+      PAYMENT_LAG_MONTHS,
     );
 
     // Assert
@@ -143,6 +173,7 @@ describe("sumForecasts", () => {
       MONTHS_PER_YEAR,
       WEEKDAYS_ONLY,
       HOURLY_RATE_CENTS,
+      PAYMENT_LAG_MONTHS,
     );
 
     // Act
@@ -164,6 +195,7 @@ describe("sumForecasts", () => {
       0,
       WEEKDAYS_ONLY,
       HOURLY_RATE_CENTS,
+      PAYMENT_LAG_MONTHS,
     );
 
     // Act
@@ -184,6 +216,7 @@ describe("highlightLeanMonths", () => {
     MONTHS_PER_YEAR,
     WEEKDAYS_ONLY,
     HOURLY_RATE_CENTS,
+    PAYMENT_LAG_MONTHS,
   );
 
   test("averages the run", () => {
@@ -252,8 +285,8 @@ describe("highlightLeanMonths", () => {
   test("finds no lean month when every month pays the same", () => {
     // Arrange: February 2027 and February 2026 both hold 20 working days.
     const equalMonths = [
-      buildMonthForecast(2027, 2, WEEKDAYS_ONLY, HOURLY_RATE_CENTS),
-      buildMonthForecast(2026, 2, WEEKDAYS_ONLY, HOURLY_RATE_CENTS),
+      buildMonthForecast(2027, 2, WEEKDAYS_ONLY, HOURLY_RATE_CENTS, PAYMENT_LAG_MONTHS),
+      buildMonthForecast(2026, 2, WEEKDAYS_ONLY, HOURLY_RATE_CENTS, PAYMENT_LAG_MONTHS),
     ];
 
     // Act

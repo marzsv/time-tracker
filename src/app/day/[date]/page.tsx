@@ -61,7 +61,7 @@ import {
   listEntriesForRange,
   listRecentTicketIds,
 } from "@/server/entries";
-import { findDefaultClient } from "@/server/invoices";
+import { findDefaultClient } from "@/server/client";
 import { getSettings } from "@/server/settings";
 import { listTickets } from "@/server/tickets";
 
@@ -220,6 +220,7 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
         month.month,
         worksWeekends,
         client.hourlyRateCents,
+        client.paymentLagMonths,
       )
     : null;
   const monthLoggedMinutes = monthEntries.reduce(

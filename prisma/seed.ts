@@ -10,6 +10,9 @@ import {
 /** Agreed rate with Coderfull: $30.00 per hour. */
 const HOURLY_RATE_CENTS = 3000;
 
+/** Coderfull pays the month after the one worked: August's hours arrive in September. */
+const PAYMENT_LAG_MONTHS = 1;
+
 /**
  * Where the correlative starts on a database that has none yet. Set
  * INVOICE_SEQUENCE_START when the numbering continues a series issued before
@@ -73,6 +76,7 @@ const CLIENT = {
   taxId: "155709367-2-2021 DV 79",
   hourlyRateCents: HOURLY_RATE_CENTS,
   currency: "USD",
+  paymentLagMonths: PAYMENT_LAG_MONTHS,
 };
 
 const PROJECTS = [

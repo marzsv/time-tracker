@@ -20,31 +20,6 @@ export const invoiceDraftInputSchema = z.object({
 
 export type InvoiceDraftInput = z.input<typeof invoiceDraftInputSchema>;
 
-/**
- * v1 bills a single client, so the interface never asks which one. This is the
- * one place that assumption lives.
- *
- * Null while the database has not been seeded; callers that cannot carry on
- * without a client use `getDefaultClient` instead.
- */
-export async function findDefaultClient(db: Db) {
-  return db.client.findFirst({ orderBy: { createdAt: "asc" } });
-}
-
-/** The client every invoice belongs to. Throws when there is none. */
-export async function getDefaultClient(db: Db) {
-  const client = await findDefaultClient(db);
-
-  if (!client) {
-    throw new DomainError(
-      "CLIENT_NOT_FOUND",
-      "There is no client configured. Run the seed.",
-    );
-  }
-
-  return client;
-}
-
 /** Invoices newest first, with the counts the listing shows. */
 export async function listInvoices(db: Db) {
   return db.invoice.findMany({
@@ -117,7 +92,13 @@ export async function findLiveInvoiceForMonth(
       periodMonth: month,
       status: { not: "void" },
     },
-    select: { id: true, number: true, status: true },
+    select: {
+      id: true,
+      number: true,
+      status: true,
+      totalMinutes: true,
+      totalCents: true,
+    },
   });
 }
 

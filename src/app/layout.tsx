@@ -37,6 +37,7 @@ const NAV_LINKS = [
   { href: "/import", label: "Importar" },
   { href: "/invoices", label: "Invoices" },
   { href: "/forecast", label: "Pronóstico" },
+  { href: "/client", label: "Cliente" },
   { href: "/issuer", label: "Emisor" },
   { href: "/settings", label: "Configuración" },
 ];

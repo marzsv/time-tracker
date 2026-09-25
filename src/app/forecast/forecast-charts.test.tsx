@@ -34,6 +34,7 @@ const { ForecastCharts } = await import("@/app/forecast/forecast-charts");
 
 const WEEKDAYS_ONLY = false;
 const HOURLY_RATE_CENTS = 3000;
+const PAYMENT_LAG_MONTHS = 1;
 const CURRENCY = "USD";
 
 /** The colours the charts are validated on; see the component for the report. */
@@ -47,6 +48,7 @@ const MONTHS = buildForecastSeries(
   MONTHS_PER_YEAR,
   WEEKDAYS_ONLY,
   HOURLY_RATE_CENTS,
+  PAYMENT_LAG_MONTHS,
 );
 const HIGHLIGHTS = highlightLeanMonths(MONTHS);
 const LEAN_MONTH_COUNT = HIGHLIGHTS.leanMonths.length;

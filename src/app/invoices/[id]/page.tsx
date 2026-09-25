@@ -21,6 +21,7 @@ import {
   MIN_SLICES_FOR_CHART,
 } from "@/lib/invoice-breakdown";
 import { formatCents } from "@/lib/money";
+import { formatPaymentMonth } from "@/lib/payment-schedule";
 import { prisma } from "@/lib/prisma";
 import { isDomainError } from "@/server/errors";
 import { getInvoiceDetail } from "@/server/invoices";
@@ -96,7 +97,7 @@ export default async function InvoiceDetailPage({
 
       <div className="flex flex-col gap-6">
         <Card title="Resumen">
-          <dl className="grid gap-3 text-sm sm:grid-cols-4">
+          <dl className="grid gap-3 text-sm sm:grid-cols-3 lg:grid-cols-5">
             <div>
               <dt className="text-xs opacity-60">Horas</dt>
               <dd className="font-medium">
@@ -123,6 +124,18 @@ export default async function InvoiceDetailPage({
             <div>
               <dt className="text-xs opacity-60">Purchase Order</dt>
               <dd className="font-medium">{invoice.purchaseOrder ?? "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs opacity-60">Cobro esperado</dt>
+              <dd className="font-medium">
+                {isVoid
+                  ? "—"
+                  : formatPaymentMonth(
+                      invoice.periodYear,
+                      invoice.periodMonth,
+                      invoice.client.paymentLagMonths,
+                    )}
+              </dd>
             </div>
           </dl>
         </Card>

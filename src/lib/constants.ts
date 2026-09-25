@@ -42,6 +42,15 @@ export const WORKDAYS_PER_WEEK = 5;
  */
 export const DEFAULT_WORKS_WEEKENDS = false;
 
+/**
+ * Months between the month worked and the month it is paid, while the client
+ * says nothing. Zero: the application does not assume the client pays late.
+ */
+export const DEFAULT_PAYMENT_LAG_MONTHS = 0;
+export const MIN_PAYMENT_LAG_MONTHS = 0;
+/** A year of delay is already unheard of; anything above is a typo. */
+export const MAX_PAYMENT_LAG_MONTHS = MONTHS_PER_YEAR;
+
 /** How far the forecast looks ahead: a year, counting the month in progress. */
 export const FORECAST_MONTHS = MONTHS_PER_YEAR;
 
@@ -76,6 +85,12 @@ export const SINGLETON_ID = "singleton";
  * flashes the amounts; owned by the header eye toggle afterwards.
  */
 export const MONEY_VISIBILITY_STORAGE_KEY = "time-tracker.hide-money";
+
+/**
+ * localStorage key remembering which side the forecast is read from: the month
+ * worked or the month the money lands. Restored after hydration.
+ */
+export const FORECAST_VIEW_STORAGE_KEY = "time-tracker.forecast-view";
 
 /** Locale used to render human-facing dates; the interface copy is Spanish. */
 export const UI_DATE_LOCALE = "es";

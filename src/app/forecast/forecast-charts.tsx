@@ -58,6 +58,8 @@ interface ForecastDatum {
   key: string;
   shortLabel: string;
   label: string;
+  /** Null while the month is paid within itself, so the tooltip stays quiet. */
+  paymentLabel: string | null;
   workingDays: number;
   expectedCents: number;
   deviationCents: number;
@@ -77,6 +79,8 @@ function buildData(
       key: `${month.year}-${month.month}`,
       shortLabel: month.shortLabel,
       label: month.label,
+      paymentLabel:
+        month.paymentLabel === month.label ? null : month.paymentLabel,
       workingDays: month.workingDays,
       expectedCents: month.expectedCents,
       deviationCents,
@@ -85,6 +89,15 @@ function buildData(
       isLean: month.expectedCents < averageCents,
     };
   });
+}
+
+/** Where the money of a month actually lands, when that is a different month. */
+function PaymentMonthNote({ paymentLabel }: { paymentLabel: string | null }) {
+  if (!paymentLabel) {
+    return null;
+  }
+
+  return <p className="mt-0.5 opacity-70">Se cobra en {paymentLabel}</p>;
 }
 
 export function ForecastCharts({
@@ -152,6 +165,7 @@ export function ForecastCharts({
                       </MoneyAmount>{" "}
                       · {datum.workingDays} días laborables
                     </p>
+                    <PaymentMonthNote paymentLabel={datum.paymentLabel} />
                   </TooltipCard>
                 );
               }}
@@ -236,6 +250,7 @@ export function ForecastCharts({
                       </MoneyAmount>{" "}
                       vs. un mes promedio · {datum.workingDays} días laborables
                     </p>
+                    <PaymentMonthNote paymentLabel={datum.paymentLabel} />
                   </TooltipCard>
                 );
               }}

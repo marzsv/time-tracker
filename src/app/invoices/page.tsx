@@ -13,11 +13,13 @@ import {
   MIN_BILLED_MONTHS_FOR_CHART,
 } from "@/lib/billing-history";
 import { todayCalendarDate } from "@/lib/calendar";
-import type { InvoiceStatus } from "@/lib/constants";
+import { DEFAULT_PAYMENT_LAG_MONTHS, type InvoiceStatus } from "@/lib/constants";
 import { formatHours } from "@/lib/duration";
 import { INVOICE_STATUS_LABELS } from "@/lib/invoice-status";
 import { formatCents } from "@/lib/money";
+import { formatPaymentMonth } from "@/lib/payment-schedule";
 import { prisma } from "@/lib/prisma";
+import { findDefaultClient } from "@/server/client";
 import { listInvoices } from "@/server/invoices";
 
 export const metadata = { title: "Invoices" };
@@ -32,8 +34,17 @@ const INVOICE_STATUS_TONES: Record<
   void: "neutral",
 };
 
+/** A voided invoice was never income, so it has no payment month to name. */
+const VOID_STATUS: InvoiceStatus = "void";
+
 export default async function InvoicesPage() {
-  const invoices = await listInvoices(prisma);
+  const [invoices, client] = await Promise.all([
+    listInvoices(prisma),
+    findDefaultClient(prisma),
+  ]);
+  const paymentLagMonths =
+    client?.paymentLagMonths ?? DEFAULT_PAYMENT_LAG_MONTHS;
+  const paysLater = paymentLagMonths > 0;
   const today = todayCalendarDate();
   const billingHistory = buildBillingHistory(invoices);
   const showBillingChart =
@@ -85,6 +96,9 @@ export default async function InvoicesPage() {
                         <p className="mt-0.5 text-xs opacity-70">
                           {formatHours(invoice.totalMinutes)} h ·{" "}
                           {invoice._count.entries} entries
+                          {paysLater && status !== VOID_STATUS
+                            ? ` · cobro en ${formatPaymentMonth(invoice.periodYear, invoice.periodMonth, paymentLagMonths)}`
+                            : null}
                         </p>
                       </div>
                       <div className="flex items-center gap-3">
