@@ -45,7 +45,7 @@ import {
   buildSuggestedQuestions,
   suggestionLookbackStart,
 } from "@/lib/suggested-questions";
-import { buildWeekSummary } from "@/lib/week-summary";
+import { buildWeekSummary, combineDayOneLiners } from "@/lib/week-summary";
 import {
   countWorkingDaysPerWeek,
   isWorkingDay,
@@ -496,16 +496,27 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
                     )}
                   </div>
 
-                  {group.entries.map((entry) => (
+                  {group.entries.length > 0 && (
                     <CopyOnClick
-                      key={entry.id}
-                      text={entry.shortDescription}
+                      text={combineDayOneLiners(
+                        group.entries.map((entry) => entry.shortDescription),
+                      )}
                       className="mt-1 text-xs opacity-70"
-                      title={`${formatEpicLabel(entry.ticket.epic)} · ${entry.ticket.jiraKey ?? entry.ticket.title} · ${entry.shortDescription} · ${formatHours(entry.minutes)} h · Clic para copiar el one-liner`}
+                      title={[
+                        ...group.entries.map(
+                          (entry) =>
+                            `${formatEpicLabel(entry.ticket.epic)} · ${entry.ticket.jiraKey ?? entry.ticket.title} · ${formatHours(entry.minutes)} h`,
+                        ),
+                        "Clic para copiar los one-liners del día como uno solo",
+                      ].join("\n")}
                     >
-                      {formatHours(entry.minutes)} h · {entry.shortDescription}
+                      {group.entries.map((entry) => (
+                        <span key={entry.id} className="block truncate">
+                          {formatHours(entry.minutes)} h · {entry.shortDescription}
+                        </span>
+                      ))}
                     </CopyOnClick>
-                  ))}
+                  )}
                 </li>
               );
             })}

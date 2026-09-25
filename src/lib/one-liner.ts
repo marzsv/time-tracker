@@ -10,15 +10,18 @@ export const ONE_LINER_TARGET_LENGTH = 180;
 const REGEXP_SPECIALS = /[.*+?^${}()|[\]\\]/g;
 
 /**
- * Keeps a one-liner usable as a short description: the interface caps that
- * field, so an overlong sentence is cut at the last word that still fits.
+ * Keeps a one-liner within a length limit (the short description field by
+ * default): an overlong sentence is cut at the last word that still fits.
  */
-export function clampOneLiner(text: string): string {
-  if (text.length <= SHORT_DESCRIPTION_MAX_LENGTH) {
+export function clampOneLiner(
+  text: string,
+  maxLength: number = SHORT_DESCRIPTION_MAX_LENGTH,
+): string {
+  if (text.length <= maxLength) {
     return text;
   }
 
-  const cut = text.slice(0, SHORT_DESCRIPTION_MAX_LENGTH);
+  const cut = text.slice(0, maxLength);
   const lastSpace = cut.lastIndexOf(" ");
 
   return (lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trimEnd();

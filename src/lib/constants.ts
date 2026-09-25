@@ -101,6 +101,12 @@ export const MAX_EXTRACTED_TASKS = 12;
 export const SHORT_DESCRIPTION_MAX_LENGTH = 200;
 export const TITLE_MAX_LENGTH = 200;
 
+/**
+ * Cap of the external daily-report field the week list's copied text is
+ * pasted into: a day's one-liners combined must fit it as a whole.
+ */
+export const DAY_REPORT_MAX_LENGTH = 300;
+
 /** Invoice correlative: INV-00010 */
 export const INVOICE_NUMBER_PREFIX = "INV-";
 export const INVOICE_NUMBER_DIGITS = 5;

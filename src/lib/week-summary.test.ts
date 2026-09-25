@@ -1,7 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { parseCalendarDate } from "@/lib/calendar";
-import { DEFAULT_ENTRY_MINUTES } from "@/lib/constants";
-import { buildWeekSummary, type WeekSummaryEntry } from "@/lib/week-summary";
+import { DAY_REPORT_MAX_LENGTH, DEFAULT_ENTRY_MINUTES } from "@/lib/constants";
+import {
+  buildWeekSummary,
+  combineDayOneLiners,
+  type WeekSummaryEntry,
+} from "@/lib/week-summary";
 
 const HALF_DAY_MINUTES = DEFAULT_ENTRY_MINUTES / 2;
 
@@ -58,5 +62,92 @@ describe("buildWeekSummary", () => {
 
     // Assert
     expect(summary.unbilledMinutes).toBe(DEFAULT_ENTRY_MINUTES);
+  });
+});
+
+describe("combineDayOneLiners", () => {
+  test("returns a single one-liner unchanged", () => {
+    // Arrange
+    const oneLiners = ["ABC-1 Reviewed the checkout flow"];
+
+    // Act
+    const combined = combineDayOneLiners(oneLiners);
+
+    // Assert
+    expect(combined).toBe("ABC-1 Reviewed the checkout flow");
+  });
+
+  test("concatenates several one-liners into one text", () => {
+    // Arrange
+    const oneLiners = [
+      "ABC-1 Reviewed the checkout flow",
+      "ABC-2 Fixed the invoice totals",
+    ];
+
+    // Act
+    const combined = combineDayOneLiners(oneLiners);
+
+    // Assert
+    expect(combined).toBe(
+      "ABC-1 Reviewed the checkout flow · ABC-2 Fixed the invoice totals",
+    );
+  });
+
+  test("drops blank one-liners instead of leaving dangling separators", () => {
+    // Arrange
+    const oneLiners = ["ABC-1 Reviewed the checkout flow", "   ", ""];
+
+    // Act
+    const combined = combineDayOneLiners(oneLiners);
+
+    // Assert
+    expect(combined).toBe("ABC-1 Reviewed the checkout flow");
+  });
+
+  test("keeps a day that fits the report limit untouched", () => {
+    // Arrange
+    const oneLiners = [
+      "ABC-1 Reviewed the checkout flow",
+      "ABC-2 Fixed totals",
+    ];
+
+    // Act
+    const combined = combineDayOneLiners(oneLiners);
+
+    // Assert
+    expect(combined).toBe(
+      "ABC-1 Reviewed the checkout flow · ABC-2 Fixed totals",
+    );
+  });
+
+  test("fits several long one-liners within the report limit", () => {
+    // Arrange
+    const longOneLiner = `ABC-1 ${"word ".repeat(40)}end`;
+    const oneLiners = [longOneLiner, longOneLiner, longOneLiner];
+
+    // Act
+    const combined = combineDayOneLiners(oneLiners);
+
+    // Assert
+    expect(combined.length).toBeLessThanOrEqual(DAY_REPORT_MAX_LENGTH);
+    expect(combined.split(" · ")).toHaveLength(oneLiners.length);
+  });
+
+  test("gives the room a short one-liner leaves unused to the long ones", () => {
+    // Arrange
+    const shortOneLiner = "ABC-1 Standup";
+    const longOneLiner = `ABC-2 ${"word ".repeat(60)}end`;
+
+    // Act
+    const combined = combineDayOneLiners([longOneLiner, shortOneLiner]);
+
+    // Assert
+    const [fittedLong, fittedShort] = combined.split(" · ");
+    expect(fittedShort).toBe(shortOneLiner);
+    expect(fittedLong.startsWith("ABC-2 word")).toBe(true);
+    expect(combined.length).toBeLessThanOrEqual(DAY_REPORT_MAX_LENGTH);
+    expect(combined.length).toBeGreaterThan(
+      DAY_REPORT_MAX_LENGTH - "word ".length,
+    );
   });
 });
