@@ -7,6 +7,7 @@ import {
 } from "@/lib/calendar";
 import { prisma } from "@/lib/prisma";
 import { toActionError } from "@/server/action-result";
+import { createDayLogExtractor } from "@/server/ai/day-log";
 import {
   createEntryDraftGenerator,
   PREVIOUS_ENTRIES_LOOKBACK_DAYS,
@@ -19,6 +20,7 @@ import {
   type AssistantExchange,
 } from "@/server/ai/work-assistant";
 import { toWorkContextEntry } from "@/server/ai/work-context";
+import { buildDayLogProposal, type DayLogProposal } from "@/server/day-log";
 import {
   listEntriesForRange,
   listPreviousTicketEntries,
@@ -30,6 +32,11 @@ const MISSING_KEY_ERROR =
 export interface DraftEntryResult {
   error: string | null;
   draft: EntryDraft | null;
+}
+
+export interface ExtractDayLogResult {
+  error: string | null;
+  proposal: DayLogProposal | null;
 }
 
 export interface AskAssistantResult {
@@ -132,5 +139,37 @@ export async function askWorkAssistantAction(
     };
   } catch (error) {
     return { error: toActionError(error), answer: null, suggestions: [] };
+  }
+}
+
+/**
+ * Reads a free-text note about the day and proposes the entries it describes.
+ *
+ * It never writes: the composer shows the proposal, the user edits it and only
+ * then confirms. The date comes from the page rather than from the note, so a
+ * sentence about another day cannot move hours onto it.
+ */
+export async function extractDayLogAction(
+  note: string,
+  date: string,
+): Promise<ExtractDayLogResult> {
+  const extractor = createDayLogExtractor();
+
+  if (!extractor) {
+    return { error: MISSING_KEY_ERROR, proposal: null };
+  }
+
+  try {
+    return {
+      error: null,
+      proposal: await buildDayLogProposal(
+        prisma,
+        extractor,
+        note,
+        parseCalendarDate(date),
+      ),
+    };
+  } catch (error) {
+    return { error: toActionError(error), proposal: null };
   }
 }

@@ -100,6 +100,56 @@ export async function createEntry(db: Db, input: EntryInput) {
   return db.entry.create({ data: { ...data, date } });
 }
 
+/**
+ * Creates several entries for one day at once, as the day-log composer does.
+ *
+ * The day limit is checked against the batch total rather than entry by entry:
+ * four entries that each fit on their own can still overflow the day together.
+ * Nothing here opens a transaction, so the caller can wrap the inserts and the
+ * tickets they depend on in a single one.
+ */
+export async function createEntries(db: Db, inputs: readonly EntryInput[]) {
+  if (inputs.length === 0) {
+    throw new DomainError("NO_TASKS_EXTRACTED", "There is nothing to log.");
+  }
+
+  const entries = inputs.map((input) => {
+    const data = entryInputSchema.parse(input);
+
+    return { ...data, date: toCalendarDate(data.date) };
+  });
+
+  const days = new Set(entries.map((entry) => entry.date.getTime()));
+
+  if (days.size > 1) {
+    throw new DomainError(
+      "ENTRY_BATCH_SPANS_DAYS",
+      "A batch of entries must all fall on the same day.",
+    );
+  }
+
+  const ticketIds = [...new Set(entries.map((entry) => entry.ticketId))];
+  const foundTickets = await db.ticket.findMany({
+    where: { id: { in: ticketIds } },
+    select: { id: true },
+  });
+
+  if (foundTickets.length !== ticketIds.length) {
+    const found = new Set(foundTickets.map((ticket) => ticket.id));
+    const missing = ticketIds.filter((ticketId) => !found.has(ticketId));
+
+    throw new DomainError(
+      "TICKET_NOT_FOUND",
+      `No ticket with id ${missing.join(", ")}`,
+    );
+  }
+
+  const totalMinutes = entries.reduce((total, entry) => total + entry.minutes, 0);
+  await assertDayFitsInADay(db, entries[0].date, totalMinutes);
+
+  return db.entry.createMany({ data: entries });
+}
+
 export async function updateEntry(db: Db, entryId: string, input: EntryInput) {
   const data = entryInputSchema.parse(input);
 

@@ -65,3 +65,46 @@ describe("saveSettings", () => {
     await expect(saveSettings(prisma, invalid)).rejects.toThrow();
   });
 });
+
+describe("the default project for general work", () => {
+  test("is empty until it is chosen", async () => {
+    // Act
+    const settings = await getSettings(prisma);
+
+    // Assert
+    expect(settings.defaultProjectId).toBeNull();
+  });
+
+  test("survives a round trip through the settings row", async () => {
+    // Arrange
+    const PROJECT_ID = "project-cnet";
+
+    // Act
+    await saveSettings(prisma, {
+      worksWeekends: false,
+      defaultProjectId: PROJECT_ID,
+    });
+
+    // Assert
+    const settings = await getSettings(prisma);
+    expect(settings.defaultProjectId).toBe(PROJECT_ID);
+  });
+
+  test("can be cleared back to no default", async () => {
+    // Arrange
+    await saveSettings(prisma, {
+      worksWeekends: false,
+      defaultProjectId: "project-cnet",
+    });
+
+    // Act
+    await saveSettings(prisma, {
+      worksWeekends: false,
+      defaultProjectId: null,
+    });
+
+    // Assert
+    const settings = await getSettings(prisma);
+    expect(settings.defaultProjectId).toBeNull();
+  });
+});

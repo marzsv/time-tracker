@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import { SHORT_DESCRIPTION_MAX_LENGTH } from "@/lib/constants";
+import { buildOneLiner, ONE_LINER_TARGET_LENGTH } from "@/lib/one-liner";
 import { DomainError } from "@/server/errors";
 
 /** The two texts drafted from one vague description of the day's work. */
@@ -67,12 +67,6 @@ const MODEL = "claude-opus-5";
 const MAX_TOKENS = 4096;
 
 const EFFORT = "low";
-
-/**
- * Asked of the model, below the hard UI limit so a slightly long sentence
- * still fits `SHORT_DESCRIPTION_MAX_LENGTH` without being cut mid-word.
- */
-const ONE_LINER_TARGET_LENGTH = 180;
 
 const SYSTEM_PROMPT = [
   "You draft work-log entries for a software consultant from a rough note of what they did.",
@@ -141,47 +135,6 @@ export const ENTRY_DRAFT_CONFIG = {
   effort: EFFORT,
   systemPrompt: SYSTEM_PROMPT,
 } as const;
-
-/**
- * Keeps the one-liner usable as a short description: the interface caps that
- * field, so an overlong sentence is cut at the last word that still fits.
- */
-function clampOneLiner(text: string): string {
-  if (text.length <= SHORT_DESCRIPTION_MAX_LENGTH) {
-    return text;
-  }
-
-  const cut = text.slice(0, SHORT_DESCRIPTION_MAX_LENGTH);
-  const lastSpace = cut.lastIndexOf(" ");
-
-  return (lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trimEnd();
-}
-
-/** Escapes a literal so it can be embedded in a RegExp. */
-const REGEXP_SPECIALS = /[.*+?^${}()|[\]\\]/g;
-
-/**
- * Guarantees the one-liner opens with the ticket key. The model is told not to
- * write the key, but prompt instructions are probabilistic: the code owns the
- * format. A key the model wrote anyway is stripped first so it never doubles.
- */
-function referenceTicketKey(oneLiner: string, key: string | null): string {
-  const trimmedKey = key?.trim();
-
-  if (!trimmedKey) {
-    return oneLiner;
-  }
-
-  const escapedKey = trimmedKey.replace(REGEXP_SPECIALS, "\\$&");
-  const leadingKey = new RegExp(`^\\s*${escapedKey}\\s*[:·—-]*\\s*`, "i");
-  const sentence = oneLiner.replace(leadingKey, "");
-
-  if (sentence === "") {
-    return trimmedKey;
-  }
-
-  return `${trimmedKey}: ${sentence}`;
-}
 
 export class AnthropicEntryDraftGenerator implements EntryDraftGenerator {
   constructor(
@@ -255,9 +208,7 @@ export class AnthropicEntryDraftGenerator implements EntryDraftGenerator {
 
     return {
       formalDescription: parsed.formalDescription.trim(),
-      oneLiner: clampOneLiner(
-        referenceTicketKey(parsed.oneLiner.trim(), ticket?.key ?? null),
-      ),
+      oneLiner: buildOneLiner(parsed.oneLiner, ticket?.key ?? null),
     };
   }
 }

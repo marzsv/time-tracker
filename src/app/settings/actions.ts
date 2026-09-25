@@ -13,8 +13,13 @@ export async function saveSettingsAction(
   formData: FormData,
 ): Promise<ActionState> {
   try {
+    const defaultProjectId = String(
+      formData.get("defaultProjectId") ?? "",
+    ).trim();
+
     await saveSettings(prisma, {
       worksWeekends: formData.get("worksWeekends") === CHECKBOX_ON,
+      defaultProjectId: defaultProjectId === "" ? null : defaultProjectId,
     });
   } catch (error) {
     return failed(previous, error);

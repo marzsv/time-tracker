@@ -4,6 +4,7 @@ import { DEFAULT_ENTRY_MINUTES } from "@/lib/constants";
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
   copyEntriesFromPreviousDay,
+  createEntries,
   createEntry,
   deleteEntry,
   findPreviousDayWithEntries,
@@ -673,5 +674,100 @@ describe("getRangeTotalMinutes", () => {
 
     // Assert
     expect(total).toBe(0);
+  });
+});
+
+describe("createEntries", () => {
+  test("writes every entry of a reviewed day at once", async () => {
+    // Arrange
+    const inputs = [
+      {
+        ticketId: fixtures.ticketId,
+        date: WORK_DAY,
+        minutes: HALF_DAY_MINUTES,
+        shortDescription: "First half",
+      },
+      {
+        ticketId: fixtures.otherTicketId,
+        date: WORK_DAY,
+        minutes: HALF_DAY_MINUTES,
+        shortDescription: "Second half",
+      },
+    ];
+
+    // Act
+    await createEntries(prisma, inputs);
+
+    // Assert
+    const entries = await listEntriesForDay(prisma, WORK_DAY);
+    expect(entries).toHaveLength(2);
+    expect(await getDayTotalMinutes(prisma, WORK_DAY)).toBe(
+      DEFAULT_ENTRY_MINUTES,
+    );
+  });
+
+  test("checks the day limit against the batch, not one entry at a time", async () => {
+    // Arrange: each entry fits on its own, the four together do not.
+    const THIRTEEN_HOURS = 780;
+    const inputs = [
+      {
+        ticketId: fixtures.ticketId,
+        date: WORK_DAY,
+        minutes: THIRTEEN_HOURS,
+        shortDescription: "Morning",
+      },
+      {
+        ticketId: fixtures.otherTicketId,
+        date: WORK_DAY,
+        minutes: THIRTEEN_HOURS,
+        shortDescription: "Evening",
+      },
+    ];
+
+    // Act & Assert
+    await expect(createEntries(prisma, inputs)).rejects.toThrow(
+      /cannot exceed/i,
+    );
+  });
+
+  test("rejects a batch pointing at a ticket that does not exist", async () => {
+    // Arrange
+    const inputs = [
+      {
+        ticketId: "missing-ticket",
+        date: WORK_DAY,
+        minutes: HALF_DAY_MINUTES,
+        shortDescription: "Work",
+      },
+    ];
+
+    // Act & Assert
+    await expect(createEntries(prisma, inputs)).rejects.toThrow(/No ticket/);
+  });
+
+  test("rejects a batch spread across more than one day", async () => {
+    // Arrange
+    const inputs = [
+      {
+        ticketId: fixtures.ticketId,
+        date: WORK_DAY,
+        minutes: HALF_DAY_MINUTES,
+        shortDescription: "Today",
+      },
+      {
+        ticketId: fixtures.ticketId,
+        date: parseCalendarDate("2025-03-18"),
+        minutes: HALF_DAY_MINUTES,
+        shortDescription: "Tomorrow",
+      },
+    ];
+
+    // Act & Assert
+    await expect(createEntries(prisma, inputs)).rejects.toThrow(/same day/);
+  });
+
+  test("rejects an empty batch", async () => {
+    // Act & Assert
+    await expect(createEntries(prisma, [])).rejects.toThrow(/nothing to log/);
   });
 });

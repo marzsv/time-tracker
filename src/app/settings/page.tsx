@@ -2,11 +2,15 @@ import { SettingsForm } from "@/app/settings/settings-form";
 import { Card, PageHeading } from "@/components/ui";
 import { prisma } from "@/lib/prisma";
 import { getSettings } from "@/server/settings";
+import { listProjectsWithEpics } from "@/server/tickets";
 
 export const metadata = { title: "Configuración" };
 
 export default async function SettingsPage() {
-  const settings = await getSettings(prisma);
+  const [settings, projects] = await Promise.all([
+    getSettings(prisma),
+    listProjectsWithEpics(prisma),
+  ]);
 
   return (
     <>
@@ -16,8 +20,14 @@ export default async function SettingsPage() {
       />
 
       <div className="max-w-xl">
-        <Card title="Semana laboral">
-          <SettingsForm current={settings} />
+        <Card title="Preferencias">
+          <SettingsForm
+            current={settings}
+            projects={projects.map((project) => ({
+              id: project.id,
+              name: project.name,
+            }))}
+          />
         </Card>
       </div>
     </>

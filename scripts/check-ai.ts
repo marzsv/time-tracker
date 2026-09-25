@@ -9,15 +9,22 @@
  *   ANTHROPIC_API_KEY=sk-ant-... npm run ai:check -- "arreglé el checkout"
  *   ANTHROPIC_API_KEY=sk-ant-... npm run ai:check -- "arreglé el checkout" draft "CNG-42 · Checkout"
  *   ANTHROPIC_API_KEY=sk-ant-... npm run ai:check -- "¿qué hice la semana pasada?" ask
+ *   ANTHROPIC_API_KEY=sk-ant-... npm run ai:check -- "3 h en CNG-42 y el resto en reuniones" extract
  *
  * The third argument (draft mode only) is the ticket the one-liner references.
- * The ask mode reads the recent entries from the local database as context.
+ * The ask and extract modes read the local database as context.
  * The key is read from the environment and never printed.
  */
 import "dotenv/config";
 import Anthropic from "@anthropic-ai/sdk";
 import { todayCalendarDate } from "@/lib/calendar";
+import { JIRA_KEY_PATTERN } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
+import {
+  AnthropicDayLogExtractor,
+  buildDayLogPrompt,
+  DAY_LOG_CONFIG,
+} from "@/server/ai/day-log";
 import {
   AnthropicEntryDraftGenerator,
   buildEntryDraftPrompt,
@@ -32,6 +39,7 @@ import {
   WORK_ASSISTANT_CONFIG,
 } from "@/server/ai/work-assistant";
 import { toWorkContextEntry } from "@/server/ai/work-context";
+import { buildDayLogContext, buildDayLogProposal } from "@/server/day-log";
 import { listEntriesForRange } from "@/server/entries";
 import { isDomainError } from "@/server/errors";
 
@@ -42,10 +50,13 @@ const DEFAULT_MODE: CheckMode = "draft";
 
 const EXIT_FAILURE = 1;
 
-/** The entry draft check and the work-log question check. */
-const CHECK_MODES = ["draft", "ask"] as const;
+/** The entry draft, the work-log question and the whole-day extraction. */
+const CHECK_MODES = ["draft", "ask", "extract"] as const;
 
 const DEFAULT_QUESTION = "¿En qué trabajé la semana pasada?";
+
+const DEFAULT_NOTE =
+  "hoy estuve todo el día en CNG-42 revisando la metadata de parsely";
 
 /** The log inside the ask prompt can span months; the preview stays readable. */
 const PROMPT_PREVIEW_LENGTH = 1500;
@@ -58,8 +69,6 @@ function isCheckMode(value: string): value is CheckMode {
 
 /** How the ticket picker separates the Jira key from the title in its label. */
 const TICKET_LABEL_SEPARATOR = " · ";
-
-const JIRA_KEY_PATTERN = /^[A-Z][A-Z0-9]*-\d+$/;
 
 /** Reads "CNG-42 · Checkout" as key + title, and a plain title as title only. */
 function parseTicketLabel(label: string | undefined): TicketRef | null {
@@ -78,6 +87,13 @@ function parseTicketLabel(label: string | undefined): TicketRef | null {
   return { key: null, title: trimmed };
 }
 
+/** What each mode checks when the command line names no text. */
+const DEFAULT_TEXT_BY_MODE: Record<CheckMode, string> = {
+  draft: DEFAULT_TEXT,
+  ask: DEFAULT_QUESTION,
+  extract: DEFAULT_NOTE,
+};
+
 function readArguments(): {
   text: string;
   mode: CheckMode;
@@ -93,7 +109,7 @@ function readArguments(): {
   }
 
   return {
-    text: rawText?.trim() || (mode === "ask" ? DEFAULT_QUESTION : DEFAULT_TEXT),
+    text: rawText?.trim() || DEFAULT_TEXT_BY_MODE[mode],
     mode,
     ticket: parseTicketLabel(rawTicket),
   };
@@ -196,6 +212,69 @@ async function runAskCheck(client: Anthropic, question: string): Promise<void> {
   console.log("\n✅ La llamada real funcionó.");
 }
 
+/** Exercises the whole-day extraction, resolution included, against the API. */
+async function runExtractCheck(client: Anthropic, note: string): Promise<void> {
+  const today = todayCalendarDate();
+  const { context } = await buildDayLogContext(prisma, today);
+
+  separator("PETICIÓN");
+  console.log(`model       : ${DAY_LOG_CONFIG.model}`);
+  console.log(`max_tokens  : ${DAY_LOG_CONFIG.maxTokens}`);
+  console.log(`effort      : ${DAY_LOG_CONFIG.effort}`);
+  console.log(`thinking    : por defecto (adaptativo en Opus 5)`);
+  console.log(`modo        : extract`);
+  console.log(
+    `contexto    : ${context.recentTickets.length} tickets recientes`,
+  );
+  console.log(`\nsystem:\n${DAY_LOG_CONFIG.systemPrompt}`);
+  console.log(`\nuser:\n${buildDayLogPrompt(note, context)}`);
+
+  const extractor = new AnthropicDayLogExtractor(client);
+  const startedAt = Date.now();
+  const proposal = await buildDayLogProposal(prisma, extractor, note, today);
+  const elapsedMs = Date.now() - startedAt;
+
+  separator("RESPUESTA");
+  console.log(`total: ${proposal.totalHours} h`);
+
+  for (const notice of proposal.notices) {
+    console.log(`aviso del día: ${notice}`);
+  }
+
+  for (const entry of proposal.entries) {
+    console.log(`\n- ${entry.hours} h · ${describeProposedTicket(entry)}`);
+    console.log(`  short: ${entry.shortDescription}`);
+    console.log(`  long : ${entry.longDescription ?? "(ninguna)"}`);
+
+    for (const notice of entry.notices) {
+      console.log(`  aviso: ${notice}`);
+    }
+  }
+
+  separator("DIAGNÓSTICO");
+  console.log(`latencia      : ${elapsedMs} ms`);
+  console.log("\n✅ La llamada real funcionó.");
+}
+
+/** How one proposed entry's destination reads in the diagnostic output. */
+function describeProposedTicket(entry: {
+  ticket:
+    | { kind: "existing" | "ambiguous"; label: string }
+    | { kind: "new"; jiraKey: string; title: string }
+    | { kind: "unresolved"; query: string };
+}): string {
+  switch (entry.ticket.kind) {
+    case "existing":
+      return entry.ticket.label;
+    case "ambiguous":
+      return `${entry.ticket.label} (ambiguo)`;
+    case "new":
+      return `${entry.ticket.jiraKey} · ${entry.ticket.title} (se crearía)`;
+    case "unresolved":
+      return `sin resolver: «${entry.ticket.query}»`;
+  }
+}
+
 async function main(): Promise<void> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
 
@@ -221,6 +300,8 @@ async function main(): Promise<void> {
   try {
     if (mode === "ask") {
       await runAskCheck(client, text);
+    } else if (mode === "extract") {
+      await runExtractCheck(client, text);
     } else {
       await runDraftCheck(client, text, ticket);
     }

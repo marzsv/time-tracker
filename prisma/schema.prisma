@@ -173,6 +173,10 @@ model Settings {
   /// When false, Saturday and Sunday are not working days: day navigation skips
   /// them, the week summary hides them and the calendar greys them out.
   worksWeekends Boolean  @default(false)
+  /// Project the day-log composer charges general work to when the note names
+  /// no brand. Not a relation: the setting is a preference, and a deleted
+  /// project should leave it stale rather than block the deletion.
+  defaultProjectId String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 }

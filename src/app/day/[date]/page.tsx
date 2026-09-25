@@ -7,6 +7,7 @@ import {
   EditEntryForm,
   type TicketOption,
 } from "@/app/day/[date]/entry-forms";
+import { DayLogComposer } from "@/app/day/[date]/day-log-composer";
 import { MonthBurnupChart } from "@/app/day/[date]/month-burnup-chart";
 import { MonthCalendar } from "@/app/day/[date]/month-calendar";
 import { WorkAssistantCard } from "@/app/day/[date]/work-assistant-card";
@@ -176,6 +177,10 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
   // exception, so the add form collapses out of the way. `>=` and not `===`:
   // an overtime day needs the form even less than an exactly-full one.
   const dayGoalMet = totalMinutes >= DEFAULT_ENTRY_MINUTES;
+
+  // Read on the server so the card can offer the manual form straight away
+  // instead of only failing once the user has written a note.
+  const aiEnabled = Boolean(process.env.ANTHROPIC_API_KEY);
 
   // Mid-sentence Spanish keeps weekdays lowercase: "…del jueves, 7 de agosto".
   const friendlyPreviousDay = previousDay
@@ -415,30 +420,40 @@ export default async function DayPage({ params }: PageProps<"/day/[date]">) {
                 </Link>
                 .
               </EmptyState>
-            ) : entries.length > 0 ? (
-              // Folded as soon as the day has an entry, and in the same
-              // accordion group as the edit panels: only one entry form is
-              // ever expanded on the page.
-              <details name={ENTRY_FORM_ACCORDION}>
-                <summary className="cursor-pointer text-sm opacity-70 transition hover:opacity-100">
-                  {dayGoalMet
-                    ? `El día ya suma ${formatHours(totalMinutes)} h — agregar otro entry`
-                    : "Agregar otro entry"}
-                </summary>
-                <div className="mt-4">
-                  <AddEntryForm
+            ) : (
+              <div className="flex flex-col gap-4">
+                {aiEnabled ? (
+                  <DayLogComposer
                     date={dateParam}
                     tickets={ticketOptions}
                     recentTicketIds={recentTicketIds}
                   />
-                </div>
-              </details>
-            ) : (
-              <AddEntryForm
-                date={dateParam}
-                tickets={ticketOptions}
-                recentTicketIds={recentTicketIds}
-              />
+                ) : (
+                  <EmptyState>
+                    Falta ANTHROPIC_API_KEY en el archivo .env para registrar
+                    escribiendo. Mientras tanto, usa el formulario.
+                  </EmptyState>
+                )}
+
+                {/* The form is the fallback path now: it stays for the days the
+                    composer cannot read, and for a correction too small to be
+                    worth describing. Folded unless the composer is unavailable,
+                    and in the same accordion group as the edit panels. */}
+                <details name={ENTRY_FORM_ACCORDION} open={!aiEnabled}>
+                  <summary className="cursor-pointer text-sm opacity-70 transition hover:opacity-100">
+                    {dayGoalMet
+                      ? `El día ya suma ${formatHours(totalMinutes)} h — agregar un entry a mano`
+                      : "Agregar un entry a mano"}
+                  </summary>
+                  <div className="mt-4">
+                    <AddEntryForm
+                      date={dateParam}
+                      tickets={ticketOptions}
+                      recentTicketIds={recentTicketIds}
+                    />
+                  </div>
+                </details>
+              </div>
             )}
           </Card>
 

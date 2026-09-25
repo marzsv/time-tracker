@@ -4,6 +4,7 @@ import type { Db } from "@/server/db";
 
 export const settingsInputSchema = z.object({
   worksWeekends: z.boolean(),
+  defaultProjectId: z.string().trim().min(1).nullable().default(null),
 });
 
 export type SettingsInput = z.input<typeof settingsInputSchema>;
@@ -11,10 +12,17 @@ export type SettingsInput = z.input<typeof settingsInputSchema>;
 /** The preferences the interface reads, independent of how they are stored. */
 export interface Settings {
   worksWeekends: boolean;
+  /**
+   * Project the day-log composer charges general work to when the note names
+   * no brand. Null until it is chosen, and the composer then asks instead of
+   * guessing which brand the work belonged to.
+   */
+  defaultProjectId: string | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   worksWeekends: DEFAULT_WORKS_WEEKENDS,
+  defaultProjectId: null,
 };
 
 /**
@@ -29,7 +37,7 @@ export async function getSettings(db: Db): Promise<Settings> {
     return DEFAULT_SETTINGS;
   }
 
-  return { worksWeekends: stored.worksWeekends };
+  return toSettings(stored);
 }
 
 /**
@@ -48,5 +56,15 @@ export async function saveSettings(
     create: { ...data, id: SINGLETON_ID },
   });
 
-  return { worksWeekends: stored.worksWeekends };
+  return toSettings(stored);
+}
+
+function toSettings(stored: {
+  worksWeekends: boolean;
+  defaultProjectId: string | null;
+}): Settings {
+  return {
+    worksWeekends: stored.worksWeekends,
+    defaultProjectId: stored.defaultProjectId,
+  };
 }

@@ -2,8 +2,10 @@
 
 ## Descripción
 
-Al agregar (o editar) un entry, el usuario puede escribir una nota vaga de lo
-que estuvo haciendo y pedirle a la IA que genere, en una sola llamada:
+Dentro del formulario de entry —hoy el camino manual y el de edición, ver
+`registro_por_texto_libre.md` para el registro principal— el usuario puede
+escribir una nota vaga de lo que estuvo haciendo y pedirle a la IA que genere,
+en una sola llamada:
 
 1. **Una descripción formal** en inglés (1–3 oraciones), destinada a la
    "Descripción ampliada" del entry.
@@ -52,8 +54,11 @@ del día.
 
 ## Reglas
 
-- El borrador es la única forma de redactar un entry con IA: no hay reescritura
-  por campo. Su salida va en inglés estadounidense y sin guiones dobles (em
+- Dentro del formulario, el borrador es la única forma de redactar un entry con
+  IA: no hay reescritura por campo. Para registrar el día entero de una vez
+  existe el composer de texto libre (`registro_por_texto_libre.md`), que redacta
+  ambos textos de cada tarea con las mismas reglas y comparte con esta función
+  el prefijado de la clave y el recorte del one-liner (`src/lib/one-liner.ts`). Su salida va en inglés estadounidense y sin guiones dobles (em
   dashes ni `--`); se puntúa con comas, dos puntos u oraciones separadas.
 - La IA nunca escribe en la base de datos: solo propone; el usuario decide.
 - Se preservan identificadores técnicos y referencias a tickets tal cual; el

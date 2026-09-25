@@ -58,8 +58,44 @@ export const FORECAST_MONTHS = MONTHS_PER_YEAR;
 export const MAX_ENTRY_MINUTES = HOURS_PER_DAY * MINUTES_PER_HOUR;
 export const MIN_ENTRY_MINUTES = 1;
 
+/**
+ * Work is logged in quarter-hour steps: finer precision is noise in a day log,
+ * and every duration the application produces has to land on this grid so the
+ * hours input, which steps by a quarter, can still edit it by hand.
+ */
+export const QUARTERS_PER_HOUR = 4;
+export const MINUTES_PER_QUARTER_HOUR = MINUTES_PER_HOUR / QUARTERS_PER_HOUR;
+export const HOURS_PER_QUARTER_HOUR = 1 / QUARTERS_PER_HOUR;
+
 /** How many recently used tickets the picker offers before the full list. */
 export const RECENT_TICKETS_LIMIT = 5;
+
+/**
+ * The epic every project keeps for work that belongs to no other, and the
+ * catch-all ticket inside it. Entries must always point to a ticket, so this
+ * bucket is what makes "work without a ticket" loggable at all. The seed
+ * creates them and the composer routes general work here, so the two names
+ * live in one place instead of being repeated as string literals.
+ */
+export const GENERAL_EPIC_NAME = "General";
+export const GENERAL_WORK_TICKET_TITLE = "General work";
+
+/**
+ * Shape of a Jira issue key ("CNG-1234"). A mention that does not match is
+ * treated as free text, never as a key: only a well-formed key may create a
+ * ticket.
+ */
+export const JIRA_KEY_PATTERN = /^[A-Z][A-Z0-9]*-\d+$/;
+
+/** How many tickets a fuzzy mention may offer before the choice is the user's. */
+export const MAX_TICKET_CANDIDATES = 5;
+
+/**
+ * Tasks one note may produce. A day split finer than this is either a mistake
+ * or a note that should be written in two passes, and capping it keeps the
+ * extraction from running into its token budget.
+ */
+export const MAX_EXTRACTED_TASKS = 12;
 
 /** Length limits on free text, applied in the interface. */
 export const SHORT_DESCRIPTION_MAX_LENGTH = 200;

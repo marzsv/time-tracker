@@ -1,5 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { findProjectByBrand, normalizeCode } from "@/lib/project-match";
 import { serializeComponents } from "@/lib/ticket-components";
 import { parseBrand, parseBrandCandidates } from "@/lib/ticket-title";
 import type { Db } from "@/server/db";
@@ -177,11 +178,6 @@ function parseComponentNames(item: Record<string, unknown>): string[] {
     .filter((component): component is string => component !== null);
 }
 
-/** Comparable form of a project code or brand: "PCMag" and "pcmag" both match. */
-function normalizeCode(value: string): string {
-  return value.toLowerCase().replaceAll(/[^a-z0-9]/g, "");
-}
-
 /**
  * Reads a Jira XML export. Anything that is not a recognisable export is
  * rejected outright so a partial import can never happen.
@@ -300,21 +296,6 @@ export function parseJiraXmlFiles(files: JiraXmlFile[]): ParsedImportFiles {
   }
 
   return { tickets: [...ticketsByKey.values()], duplicateCount };
-}
-
-function findProjectByBrand(
-  projects: ProjectCandidate[],
-  brand: string,
-): ProjectCandidate | null {
-  const code = normalizeCode(brand);
-
-  return (
-    projects.find(
-      (project) =>
-        normalizeCode(project.code) === code ||
-        normalizeCode(project.name) === code,
-    ) ?? null
-  );
 }
 
 /**
